@@ -101,7 +101,7 @@ class TrainedDiagnostics:
             self._pipelines = (
                 pipeline("sentiment-analysis", model="cardiffnlp/twitter-roberta-base-sentiment-latest", **revision_kwargs("cardiffnlp/twitter-roberta-base-sentiment-latest"), device=-1),
                 None if self._act_path else pipeline("zero-shot-classification", model="typeform/distilbert-base-uncased-mnli", **revision_kwargs("typeform/distilbert-base-uncased-mnli"), device=-1),
-                pipeline("token-classification", model="dslim/bert-base-NER", **revision_kwargs("dslim/bert-base-NER"), aggregation_strategy=os.getenv("CACA_NER_AGGREGATION", "simple"), device=-1),
+                pipeline("token-classification", model="dslim/bert-base-NER", **revision_kwargs("dslim/bert-base-NER"), aggregation_strategy=os.getenv("CACA_NER_AGGREGATION", "average"), device=-1),
             )
         sentiment, intent, ner = self._pipelines
         sentiments = sentiment(message, truncation=True, max_length=512, top_k=None)

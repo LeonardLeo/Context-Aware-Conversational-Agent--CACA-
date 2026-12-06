@@ -114,3 +114,23 @@ Datasets: [DailyDialog mirror](https://huggingface.co/datasets/DeepPavlov/daily_
 ### Class-weighted follow-up (verified)
 
 The validation-selected balanced word-feature model improved selective macro F1 from 0.5752 to 0.6590; accuracy including abstention improved from 0.6213 to 0.6987, while coverage increased from 0.7486 to 0.9837. Accuracy conditional on acceptance declined from 0.8300 to 0.7103. Commissive recall increased from 97/718 to 427/718; directive recall increased from 453/1278 to 870/1278. Inform recall declined from 2639/3534 to 2334/3534. This is a trade-off, not a universal improvement. Both class weighting and the acceptance rule changed, so their contributions are not isolated. [Run](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47595562193).
+
+
+## Iteration 5: richer dialogue features and NER aggregation
+
+Verified from [the comparison run](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47596160158), using the same DailyDialog train/validation/test splits. Four logistic regression configurations were compared on validation macro F1. Word/character balanced was selected (validation macro F1 0.7089); test selective macro F1 0.7055, accuracy 0.7593, coverage 0.9951, accepted accuracy 0.7630. Previous balanced word-only selective macro F1 was 0.6590. The repeated test split is a development benchmark, not a fresh independent assessment. Commissive, directive, inform and question correct predictions are 444/718, 887/1278, 2543/3534 and 2003/2210 respectively.
+
+NER aggregation and person-confidence threshold were selected using 100 validation records (four aggregation strategies and six thresholds). The selected average aggregation, threshold 0, was compared with simple aggregation, threshold 0, on the same 100 test records sampled after skipping the first 600 eligible English test records. Results:
+
+| Metric | Simple | Average |
+| --- | ---: | ---: |
+| Person F1 | 0.7069 | 0.9615 |
+| Location F1 | 0.7748 | 0.9515 |
+| Organisation F1 | 0.9362 | 0.9778 |
+| Micro F1 | 0.7737 | 0.9603 |
+| Precision | 0.7067 | 0.9453 |
+| Recall | 0.8548 | 0.9758 |
+
+True/false-positive/false-negative counts changed from 106/44/18 to 121/7/3. Person counts changed from 41/24/10 to 50/3/1. The application now defaults to average aggregation. This experiment is limited to 100 bounded English test records and three entity types from MultiNERD; it does not establish performance on all conversational language. Earlier NER samples and results remain separate.
+
+36 regression tests passed on both Python 3.10 and 3.12 in [the regression run](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47596305005). Baseline Firefox browser checks also passed. Integrated classifier/browser, resource and accessibility results must be verified from their own runs. The local API adds body-size limits, malformed-origin handling and a restrictive local content policy (inline scripts/styles remain permitted); this is not a production security certification.
