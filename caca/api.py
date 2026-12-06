@@ -8,7 +8,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .agent import Agent, UnknownConversation
-from .generation import BaselineGenerator, DialoGPTGenerator
+from .generation import BaselineGenerator, DialoGPTGenerator, InstructionGenerator
+from .nlp import TrainedDiagnostics
 
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -30,15 +31,21 @@ class ChatResponse(BaseModel):
     sentiment: str
     entities: dict[str, str]
     response_source: str
+    memory: dict[str, str]
+    retained_turns: int
+    latency_ms: float
+    diagnostics: dict | None
+    diagnostics_status: str
 
 
 def create_app(agent: Agent | None = None) -> FastAPI:
     if agent is None:
         mode = os.getenv("CACA_BACKEND", "baseline")
-        if mode not in {"baseline", "dialogpt"}:
-            raise ValueError("CACA_BACKEND must be baseline or dialogpt")
-        agent = Agent(DialoGPTGenerator() if mode == "dialogpt" else BaselineGenerator())
-    app = FastAPI(title="Context-Aware Conversational Agent", version="0.2.0")
+        backends = {"baseline": BaselineGenerator, "dialogpt": DialoGPTGenerator, "qwen": InstructionGenerator}
+        if mode not in backends:
+            raise ValueError("CACA_BACKEND must be baseline, dialogpt or qwen")
+        agent = Agent(backends[mode](), diagnostics=TrainedDiagnostics() if os.getenv("CACA_DIAGNOSTICS") == "1" else None)
+    app = FastAPI(title="Context-Aware Conversational Agent", version="0.3.0")
     app.state.agent = agent
     app.add_middleware(NoCacheMiddleware)
 

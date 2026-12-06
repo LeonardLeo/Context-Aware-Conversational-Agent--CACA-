@@ -50,3 +50,47 @@ class DialoGPTGenerator:
                 eos_token_id=tokenizer.eos_token_id,
             )
         return tokenizer.decode(output[0, inputs.shape[1]:], skip_special_tokens=True).strip()
+
+
+class InstructionGenerator:
+    """Role-aware local instruction model, with a bounded CPU context."""
+    name = "qwen-instruct"
+
+    def __init__(self, model_id: str = "Qwen/Qwen2.5-0.5B-Instruct"):
+        self.model_id = model_id
+        self._model = None
+        self._tokenizer = None
+
+    def respond(self, history: list[str], message: str) -> str:
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        if self._model is None:
+            tokenizer = AutoTokenizer.from_pretrained(self.model_id)
+            model = AutoModelForCausalLM.from_pretrained(self.model_id)
+            model.eval()
+            self._tokenizer, self._model = tokenizer, model
+        tokenizer, model = self._tokenizer, self._model
+        system = {"role": "system", "content": (
+            "You are a concise, helpful conversation partner. Use prior user messages "
+            "when relevant, distinguish the user's facts from your own, respect corrections "
+            "and constraints, and ask for clarification when needed. Do not invent facts. "
+            "Respond in one to three sentences."
+        )}
+        pairs = history[-(len(history) // 2 * 2):] if history else []
+        turns = [{"role": "user" if i % 2 == 0 else "assistant", "content": t}
+                 for i, t in enumerate(pairs)]
+        current = {"role": "user", "content": message}
+        while True:
+            rendered = tokenizer.apply_chat_template([system, *turns, current],
+                                                      tokenize=False, add_generation_prompt=True)
+            inputs = tokenizer(rendered, return_tensors="pt", add_special_tokens=False)
+            if inputs.input_ids.shape[-1] <= 3072:
+                break
+            if not turns:
+                raise ValueError("Current message exceeds token budget")
+            turns = turns[2:]
+        with torch.inference_mode():
+            output = model.generate(**inputs, max_new_tokens=96, do_sample=False,
+                                    pad_token_id=tokenizer.eos_token_id)
+        return tokenizer.decode(output[0, inputs.input_ids.shape[-1]:],
+                                skip_special_tokens=True).strip()

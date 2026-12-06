@@ -2,7 +2,8 @@
 import json
 import re
 import time
-from caca.generation import DialoGPTGenerator
+from caca.generation import DialoGPTGenerator, InstructionGenerator
+import argparse
 
 CASES = [
     ("specific_genre", ["I enjoy reading science fiction.", "That sounds interesting."], "What genre did I say I enjoy?", ["science fiction", "sci-fi"]),
@@ -22,8 +23,8 @@ CASES = [
 def normalized(s):
     return " ".join(re.findall(r"\w+", s.casefold()))
 
-def run():
-    generator = DialoGPTGenerator()
+def run(backend='qwen'):
+    generator = InstructionGenerator() if backend == 'qwen' else DialoGPTGenerator()
     start = time.perf_counter()
     generator.respond([], "Hello.")
     warmup = time.perf_counter() - start
@@ -48,4 +49,6 @@ def run():
     return report
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--backend', choices=['qwen', 'dialogpt'], default='qwen')
+    run(parser.parse_args().backend)

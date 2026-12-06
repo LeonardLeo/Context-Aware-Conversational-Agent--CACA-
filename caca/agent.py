@@ -7,7 +7,7 @@ from threading import RLock
 from uuid import uuid4
 
 from .generation import BaselineGenerator, Generator
-from .nlp import analyse
+from .nlp import analyse, TrainedDiagnostics
 
 logger = logging.getLogger(__name__)
 
@@ -24,10 +24,11 @@ class Conversation:
 
 class Agent:
     def __init__(self, generator: Generator | None = None, *, max_sessions: int = 128,
-                 max_turns: int = 8, ttl_seconds: float = 3600):
+                 max_turns: int = 8, ttl_seconds: float = 3600, diagnostics: TrainedDiagnostics | None = None):
         if max_sessions < 1 or max_turns < 1 or ttl_seconds <= 0:
             raise ValueError("Session limits must be positive")
         self.generator = generator or BaselineGenerator()
+        self.diagnostics = diagnostics
         self.max_sessions, self.max_turns, self.ttl_seconds = max_sessions, max_turns, ttl_seconds
         self.sessions: OrderedDict[str, Conversation] = OrderedDict()
         self.lock = RLock()
@@ -44,6 +45,7 @@ class Agent:
                 raise UnknownConversation(conversation_id)
 
     def chat(self, message: str, conversation_id: str | None = None) -> dict:
+        started = time.perf_counter()
         message = message.strip()
         if not 1 <= len(message) <= 1000:
             raise ValueError("Message must contain 1–1000 characters")
@@ -61,9 +63,9 @@ class Agent:
             state.facts.update(analysis.entities)
             source = "dialogue-policy"
             if analysis.intent == "recall":
-                field = "name" if "name" in message.casefold().split() or "name?" in message.casefold() else "favourite_colour"
+                field = analysis.recall_field
                 value = state.facts.get(field)
-                label = "name" if field == "name" else "favourite colour"
+                label = {"name": "name", "favourite_colour": "favourite colour", "location": "location", "pet_name": "pet’s name", "preference": "current preference", "reading_genre": "preferred reading genre"}[field]
                 response = f"Your {label} is {value}." if value else f"You haven't told me your {label} yet."
             elif analysis.intent == "remember":
                 response = "I'll remember that for this conversation."
@@ -76,7 +78,7 @@ class Agent:
                 source = self.generator.name
                 try:
                     response = self.generator.respond(list(state.history), message).strip()
-                    if not response:
+                    if not response or response.casefold().strip(" .!?") == message.casefold().strip(" .!?"):
                         raise ValueError("Empty generation")
                 except Exception:
                     logger.warning("Response backend failed; using baseline")
@@ -84,10 +86,22 @@ class Agent:
                     source = "rule-based-fallback"
             if analysis.sentiment == "negative" and analysis.intent not in {"remember", "recall"}:
                 response = "I'm sorry you're having a difficult time. " + response
+            diagnostics = None
+            diagnostics_status = "disabled"
+            if self.diagnostics is not None:
+                try:
+                    diagnostics = self.diagnostics.analyse(message)
+                    diagnostics_status = "available"
+                except Exception:
+                    logger.warning("Trained diagnostics unavailable")
+                    diagnostics_status = "unavailable"
             state.history.extend([message, response])
             del state.history[:-2 * self.max_turns]
             state.touched = time.monotonic()
             self.sessions.move_to_end(conversation_id)
             return {"conversation_id": conversation_id, "response": response,
                     "intent": analysis.intent, "sentiment": analysis.sentiment,
-                    "entities": analysis.entities, "response_source": source}
+                    "entities": analysis.entities, "response_source": source,
+                    "memory": dict(state.facts), "retained_turns": len(state.history) // 2,
+                    "latency_ms": round((time.perf_counter() - started) * 1000, 1),
+                    "diagnostics": diagnostics, "diagnostics_status": diagnostics_status}

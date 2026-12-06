@@ -2,18 +2,18 @@
 
 An applied NLP prototype for exploring conversation state, intent recognition, sentiment-informed responses and transformer-based dialogue.
 
-The original single-file experiment is preserved in the Git history. This refactor introduces a bounded conversation store, a structured API, a browser interface, and independently testable components. It is a local demonstration, not a production assistant.
+The application combines bounded conversation state, a structured API, a live browser-based conversation inspector, and independently testable components. It is a local demonstration, not a production assistant.
 
 ## What it does
 
 - Creates isolated conversation IDs and retains recent user/assistant turns.
-- Remembers explicitly provided names and favourite colours and recalls them across turns.
+- Remembers explicitly provided names, colours, locations, pet names, preferences and reading genres and recalls them across turns.
 - Uses a transparent rule-based intent/sentiment baseline and a small dialogue policy.
-- Offers an optional DialoGPT backend for open-ended dialogue, passing bounded conversation history to the model.
+- Offers a role-aware Qwen2.5 instruction-tuned backend and a DialoGPT comparison baseline for open-ended dialogue.
 - Labels response sources and falls back to the baseline if inference fails.
 - Expires idle sessions, limits memory, and allows explicit deletion.
 
-The baseline recognises a deliberately narrow set of language patterns. It is not a trained intent, sentiment or named-entity model. The original prototype's general NER component is not retained in the current interface; entity extraction here is limited to explicit personal preferences. No external model is needed in baseline mode.
+The local baseline recognises a narrow set of language patterns. Optional pretrained sentiment, zero-shot intent and named-entity models provide separate diagnostics; only explicit first-person statements update memory. No external model is needed in baseline mode.
 
 ## Run locally
 
@@ -34,10 +34,10 @@ Optional transformer backend:
 
 ```sh
 python -m pip install -e ".[model]"
-CACA_BACKEND=dialogpt python -m uvicorn app:app --host 127.0.0.1 --port 8000
+CACA_BACKEND=qwen python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-On PowerShell, set `$env:CACA_BACKEND="dialogpt"` before running uvicorn. Model weights are downloaded on first open-ended inference; this requires network access, disk space and sufficient RAM. The backend uses greedy generation and bounded input tokens. Model quality and latency remain to be evaluated; the model can produce irrelevant or inappropriate responses.
+On PowerShell, set `$env:CACA_BACKEND="qwen"` before running uvicorn. Model weights are downloaded on first open-ended inference; this requires network access, disk space and sufficient RAM. The backend uses greedy generation and bounded input tokens. Select dialogpt instead to reproduce the older baseline. Set CACA_DIAGNOSTICS=1 to enable pretrained diagnostics (additional downloads). Models may produce irrelevant or inappropriate responses; diagnostic scores are not calibrated probabilities.
 
 ## Architecture
 
@@ -74,7 +74,7 @@ python -m pytest -q
 python -m evaluation.run
 ```
 
-Tests cover input validation, memory, session isolation, correction, expiry, fallback, and the HTTP interface. The smoke benchmark uses hand-authored examples; its match counts are not estimates of generalisation. Independent labelled datasets, model comparison, latency measurement and human response assessment are future evaluation work.
+Tests cover input validation, memory, session isolation, correction, expiry, fallback, and the HTTP interface. The smoke benchmark uses hand-authored examples; its match counts are not estimates of generalisation. The paired dialogue diagnostic compares context-enabled and context-free generation using the same twelve prompts. Run python -m evaluation.dialogue_quality --backend qwen (or dialogpt). Run python -m evaluation.trained_diagnostics to inspect pretrained signals. Independent labelled datasets and human response assessment remain outstanding.
 
 ## Limitations and privacy
 
