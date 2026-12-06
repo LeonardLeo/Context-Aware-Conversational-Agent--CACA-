@@ -8,18 +8,19 @@ from .model_config import revision_kwargs
 PATTERNS = {
     "name": r"(?:my name is|call me)\s+([\w'-]+(?: [\w'-]+){0,2})",
     "favourite_colour": r"my favou?rite colou?r is\s+([\w -]{1,40})",
-    "location": r"i live in\s+([\w -]{1,60})",
+    "location": r"i (?:(?:now )?live in|moved to)\s+([\w -]{1,60})",
     "pet_name": r"my (?:dog|cat|pet) is (?:called|named)\s+([\w'-]+)",
-    "preference": r"(?:now )?i prefer\s+([\w -]{1,60})",
+    "preference": r"(?:now )?i (?:now )?prefer\s+([\w -]{1,60})",
     "reading_genre": r"i enjoy reading\s+([\w -]{1,60})",
 }
+# Full-utterance patterns prevent unrelated questions from being hijacked by recall.
 QUERIES = [
-    ("pet_name", r"\bmy (?:dog|cat|pet)(?:'s|’s) name\b"),
-    ("name", r"\bmy name\b"),
-    ("favourite_colour", r"\bmy (?:favou?rite )?colou?r\b"),
-    ("location", r"\b(?:where do i live|(?:which|what) city did i say i live in)\b"),
-    ("preference", r"\b(?:what|which)\b.*\b(?:i prefer|my preference)\b"),
-    ("reading_genre", r"\b(?:what|which) genre\b.*\b(?:i enjoy|i like)\b"),
+    ("pet_name", r"(?:what is|what's|do you remember) my (?:dog|cat|pet)(?:'s|’s) name"),
+    ("name", r"(?:what is|what's|do you remember|can you tell me) my name|what name did i (?:tell|give) you"),
+    ("favourite_colour", r"(?:what is|what's|do you remember) my (?:favou?rite )?colou?r"),
+    ("location", r"where do i live(?: now)?|(?:which|what) city did i say i live in|(?:what is|what's|do you remember) my location"),
+    ("preference", r"(?:what|which)(?: [a-z]+){0,3} do i prefer(?: now)?|(?:what is|what's|do you remember) my (?:current )?preference"),
+    ("reading_genre", r"(?:what|which) genre (?:did i say i|do i) (?:enjoy|like)(?: reading)?"),
 ]
 NEGATIVE = {"sad", "upset", "frustrated", "angry", "worried", "unhappy", "terrible", "disappointed"}
 POSITIVE = {"happy", "excited", "great", "wonderful", "delighted", "excellent"}
@@ -42,18 +43,24 @@ def analyse(message: str) -> Analysis:
         key = forget.group(1)
         fields = tuple(PATTERNS) if key == "everything" else ({"name":"name","location":"location","preference":"preference","reading genre":"reading_genre"}.get(key) or ("pet_name" if key.startswith("pet") else "favourite_colour"),)
         return Analysis("forget", "neutral", {}, forget_fields=fields)
-    question = text.endswith("?") or text.startswith(("what ", "which ", "where ", "do you remember "))
-    recall = next((key for key, pattern in QUERIES if question and re.search(pattern, text)), None)
-    if not question:
-        for sentence in re.split(r"[.!?;]", message):
+    question = text.endswith("?") or text.startswith(("what ", "which ", "where ", "do you remember ", "can you tell me "))
+    recall = next((key for key, pattern in QUERIES if re.fullmatch(pattern, text.rstrip(" ?.!"))), None)
+    if not recall:
+        # A question at the end must not cause an earlier explicit statement to be lost.
+        for match in re.finditer(r"([^.!?;]+)([.!?;]|$)", message):
+            sentence, punctuation = match.group(1).strip(), match.group(2)
+            if punctuation == "?" or (not punctuation and question):
+                continue
+            clause = re.sub(r"^(?:actually|correction|sorry),?\s+", "", sentence, flags=re.I)
+            if re.search(r"\b(?:not|never|no longer|used to)\b", clause, re.I):
+                continue
             for key, pattern in PATTERNS.items():
-                clause = re.sub(r"^(?:actually|correction|sorry),?\s+", "", sentence.strip(), flags=re.I)
-                match = re.fullmatch(pattern, clause, re.I)
-                if match:
-                    entities[key] = match.group(1).strip()
+                found = re.fullmatch(pattern, clause, re.I)
+                if found:
+                    entities[key] = found.group(1).strip()
     if recall:
         intent = "recall"
-    elif entities:
+    elif entities and not question:
         intent = "remember"
     elif text.rstrip("!. ") in {"hello", "hi", "hey", "good morning", "good evening"}:
         intent = "greeting"
