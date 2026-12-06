@@ -80,6 +80,3 @@ Tests cover input validation, memory, session isolation, correction, expiry, fal
 
 State is in memory, process-local and lost on restart. Sessions expire after one hour of inactivity and retain at most eight turns by default. Up to 128 sessions are held; the oldest may be evicted. A shared lock serialises inference, intentionally simplifying state safety for this demonstration. Do not expose this service publicly without authentication, rate limiting, transport security, moderation and a production storage design. Conversation IDs are bearer-like identifiers, not authentication. Avoid entering confidential information. No promise of clinical, factual or safety reliability is made.
 
-## Development history
-
-Original project: Leonard Onyiriuba. December 2026 refactor prepared with AI assistance; new capabilities are not claims about the original version. Original code is available in prior commits.
