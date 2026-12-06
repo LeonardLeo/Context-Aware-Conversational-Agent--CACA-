@@ -1,5 +1,6 @@
 """Interchangeable response backends; no model download at import."""
 from typing import Protocol
+from .model_config import revision_kwargs
 import re
 
 
@@ -37,8 +38,8 @@ class DialoGPTGenerator:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
         if self._model is None:
-            tokenizer = AutoTokenizer.from_pretrained(self.model_id)
-            model = AutoModelForCausalLM.from_pretrained(self.model_id)
+            tokenizer = AutoTokenizer.from_pretrained(self.model_id, **revision_kwargs(self.model_id))
+            model = AutoModelForCausalLM.from_pretrained(self.model_id, **revision_kwargs(self.model_id))
             model.eval()
             self._tokenizer, self._model = tokenizer, model
         tokenizer, model = self._tokenizer, self._model
@@ -79,8 +80,8 @@ class InstructionGenerator:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
         if self._model is None:
-            tokenizer = AutoTokenizer.from_pretrained(self.model_id)
-            model = AutoModelForCausalLM.from_pretrained(self.model_id)
+            tokenizer = AutoTokenizer.from_pretrained(self.model_id, **revision_kwargs(self.model_id))
+            model = AutoModelForCausalLM.from_pretrained(self.model_id, **revision_kwargs(self.model_id))
             model.eval()
             self._tokenizer, self._model = tokenizer, model
         tokenizer, model = self._tokenizer, self._model

@@ -30,7 +30,7 @@ def run():
             engine=os.getenv("QA_BROWSER","chromium")
             browser = getattr(p,engine).launch()
             for width, height, label in [(1440, 900, "desktop"), (390, 844, "mobile")]:
-                page = browser.new_page(viewport={"width": width, "height": height})
+                page = browser.new_page(viewport={"width": width, "height": height}, bypass_csp=bool(os.getenv("QA_AXE_PATH")))
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.goto(URL)

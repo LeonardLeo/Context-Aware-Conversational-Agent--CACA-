@@ -77,6 +77,8 @@ Explicit corrections such as `Actually, I prefer coffee.` update memory. `Forget
 
 The classifier compares word and character n-gram features and class weighting using validation macro F1. The NER selection experiment chooses aggregation and person-confidence filtering on validation and uses a separate bounded test pool. Full-model browser checks verify the supervised classifier, deletion and safe text rendering; automated accessibility and resource profiling are included. See workflow outputs for measured results.
 
+For reproducible model loading, run `python -m evaluation.resolve_models` after installing model dependencies and set `CACA_MODEL_REVISIONS=model-revisions.json`. Preserve the generated manifest and exact installed-package list from the run; resolving again may pick different revisions.
+
 ## Evaluation
 
 ```sh

@@ -109,3 +109,8 @@ External NER: 100 English MultiNERD test records sampled from the first 600 elig
 - [Regression checks](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47595236322)
 
 Datasets: [DailyDialog mirror](https://huggingface.co/datasets/DeepPavlov/daily_dialog), [MultiNERD](https://huggingface.co/datasets/Babelscape/multinerd). These external datasets have different domains from live assistant use. The model-selection and threshold experiment is not a new independent test set; future validation should use a fresh corpus.
+
+
+### Class-weighted follow-up (verified)
+
+The validation-selected balanced word-feature model improved selective macro F1 from 0.5752 to 0.6590; accuracy including abstention improved from 0.6213 to 0.6987, while coverage increased from 0.7486 to 0.9837. Accuracy conditional on acceptance declined from 0.8300 to 0.7103. Commissive recall increased from 97/718 to 427/718; directive recall increased from 453/1278 to 870/1278. Inform recall declined from 2639/3534 to 2334/3534. This is a trade-off, not a universal improvement. Both class weighting and the acceptance rule changed, so their contributions are not isolated. [Run](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47595562193).

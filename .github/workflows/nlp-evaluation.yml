@@ -58,3 +58,50 @@ jobs:
         with:
           name: ner-selection
           path: ner-selection.json
+  integrated-browser:
+    needs: dialogue-act
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: supervised-dialogue-act
+          path: classifier-artifact
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -e '.[model,dev,dialogue]' playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: npm install --no-save axe-core@4.10.3
+      - run: python -m evaluation.resolve_models
+      - run: QA_BACKEND=qwen QA_AXE_PATH=node_modules/axe-core/axe.min.js CACA_DIALOGUE_ACT_MODEL=classifier-artifact/qa-artifacts/dialogue-act.json CACA_MODEL_REVISIONS=model-revisions.json python -m evaluation.browser_quality
+      - run: CACA_DIALOGUE_ACT_MODEL=classifier-artifact/qa-artifacts/dialogue-act.json CACA_MODEL_REVISIONS=model-revisions.json python -m evaluation.resource_profile | tee resource-profile.json
+        shell: bash
+      - run: python -m pip freeze --exclude-editable > environment-lock.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrated-evidence
+          path: |
+            qa-artifacts/
+            resource-profile.json
+            environment-lock.txt
+            model-revisions.json
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e '.[dev]' playwright
+      - run: python -m playwright install --with-deps firefox
+      - run: QA_BROWSER=firefox python -m evaluation.browser_quality
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firefox-evidence
+          path: qa-artifacts/
