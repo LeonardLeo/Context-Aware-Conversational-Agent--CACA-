@@ -1,100 +1,231 @@
 # Context-Aware Conversational Agent (CACA)
 
-An applied NLP prototype for exploring conversation state, intent recognition, sentiment-informed responses and transformer-based dialogue.
+**A local conversational AI lab for exploring language generation, explicit memory and NLP model behaviour.**
 
-The application combines bounded conversation state, a structured API, a live browser-based conversation inspector, and independently testable components. It is a local demonstration, not a production assistant.
+CACA combines a transformer-based dialogue engine with a deterministic memory policy and independently evaluated language-analysis components. The browser workspace makes the processing behind each response visible: what the application remembers, how it classifies language, which backend responds and how long each processing stage takes.
 
-## What it does
+[Quick start](#quick-start) · [Architecture](#architecture) · [Benchmarks](#measured-results) · [API](#api) · [Full evaluation](docs/evaluation.md)
 
-- Creates isolated conversation IDs and retains recent user/assistant turns.
-- Remembers explicitly provided names, colours, locations, pet names, preferences and reading genres and recalls them across turns.
-- Uses a transparent rule-based intent/sentiment baseline and a small dialogue policy.
-- Offers a role-aware Qwen2.5 instruction-tuned backend and a DialoGPT comparison baseline for open-ended dialogue.
-- Labels response sources and falls back to the baseline if inference fails.
-- Expires idle sessions, limits memory, and allows explicit deletion.
+## At a glance
 
-The local baseline recognises a narrow set of language patterns. Optional three-class sentiment, zero-shot intent and named-entity models provide separate diagnostics; only explicit first-person statements update memory. No external model is needed in baseline mode.
+| Conversation | Language analysis | Engineering |
+| :--- | :--- | :--- |
+| Qwen2.5 instruction-tuned generation | Supervised dialogue-act classification | FastAPI and local browser workspace |
+| Explicit facts, corrections and deletion | Three-class sentiment analysis | Bounded sessions and request admission |
+| Rule-based offline mode and DialoGPT comparison | BERT named entity recognition | Automated tests and reproducible evaluations |
 
-## Run locally
+### The Conversation Lab
 
-Python 3.10 or newer. Create a virtual environment and install the project from its root:
+The workspace separates **response trace**, **trained predictions** and **session memory**. Model scores are displayed alongside their labels, and processing times distinguish generation from language diagnostics.
 
-```sh
+[**View the genuine desktop and mobile captures in the integrated evaluation archive**](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593109/artifacts/15965462566) (GitHub Actions artifact; sign-in and artifact retention apply).
+
+Try this sequence in the application:
+
+| You | CACA |
+| --- | --- |
+| My name is Alex. | I'll remember that for this conversation. |
+| Actually, my name is Jordan. | I'll remember that for this conversation. |
+| What is my name? | Your name is Jordan. |
+| Forget my name. | I have cleared those remembered facts and the retained conversation history. |
+
+These examples use the explicit memory policy. Open-ended questions use the configured generation backend; their responses are not predetermined.
+
+## Quick start
+
+Python 3.10 or newer. Run these commands from the repository root.
+
+```bash
+git clone https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-.git
+cd Context-Aware-Conversational-Agent--CACA-
 python -m venv .venv
-# Activate .venv (shell-specific), then:
+```
+
+Activate the environment:
+
+- macOS/Linux: `source .venv/bin/activate`
+- Windows PowerShell: `.\.venv\Scripts\Activate.ps1`
+
+```bash
 python -m pip install -e ".[dev]"
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000 for the Conversation Lab or http://127.0.0.1:8000/docs for the API.
+Open [Conversation Lab](http://127.0.0.1:8000) or [interactive API documentation](http://127.0.0.1:8000/docs). The default rule-based mode needs no downloaded model weights.
 
-Try: **My name is Alex.** Then **Hello!** Then **What is my name?** Start a new chat and repeat the question to demonstrate session isolation.
+### Enable transformer generation
 
-Optional transformer backend:
+Stop the running server, then install the model dependencies:
 
-```sh
+```bash
 python -m pip install -e ".[model]"
-CACA_BACKEND=qwen python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-On PowerShell, set `$env:CACA_BACKEND="qwen"` before running uvicorn. Model weights are downloaded on first open-ended inference; this requires network access, disk space and sufficient RAM. The backend uses greedy generation and bounded input tokens. Select dialogpt instead to reproduce the older baseline. Set CACA_DIAGNOSTICS=1 to enable pretrained diagnostics (additional downloads). Models may produce irrelevant or inappropriate responses; diagnostic scores are not calibrated probabilities. Ambiguous sentiment and intent predictions abstain as uncertain.
+macOS/Linux:
+
+```bash
+CACA_BACKEND=qwen CACA_DIAGNOSTICS=1 python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Windows PowerShell:
+
+```powershell
+$env:CACA_BACKEND = "qwen"
+$env:CACA_DIAGNOSTICS = "1"
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+The first inference downloads model weights. Network access, disk space and sufficient RAM are required. Diagnostics can be disabled independently of generation.
+
+### Train the supervised dialogue-act classifier
+
+The application can use a lightweight logistic-regression classifier trained on DailyDialog instead of the optional zero-shot diagnostic.
+
+```bash
+python -m pip install -e ".[evaluation]"
+python -m evaluation.train_dialogue_act
+```
+
+Set `CACA_DIALOGUE_ACT_MODEL=qa-artifacts/dialogue-act.json` and `CACA_DIAGNOSTICS=1` before starting the server (use `export` on macOS/Linux or `$env:` in PowerShell). The exported JSON contains numeric weights; it does not require an executable pickle. The classifier distinguishes inform, question, directive and commissive utterances.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    UI[Browser or API client] --> API[FastAPI validation]
-    API --> Agent[Conversation agent]
-    Agent --> State[Bounded session state]
-    Agent --> NLP[Rule-based intent and sentiment]
-    Agent --> Policy[Recall and dialogue policy]
-    Policy --> Generator[Optional response backend]
-    Generator --> Agent
-    Agent --> API
+    UI["Conversation Lab / API client"] --> API["FastAPI · validation · admission"]
+    API --> A["Conversation agent"]
+    A --> N["Rule-based language analysis"]
+    A <--> M["Bounded session state"]
+    N --> P["Explicit memory and dialogue policy"]
+    P -->|Open-ended dialogue| G["Qwen / DialoGPT / offline fallback"]
+    M -->|Recent turns and facts| G
+    P -->|Direct recall or memory operation| R["Structured response"]
+    G --> R
+    A --> D["Optional trained diagnostics"]
+    D --> R
+    R --> UI
 ```
 
-| Path | Purpose |
+| Component | Implementation |
 | --- | --- |
-| caca/api.py | HTTP schema, routes and local UI |
-| caca/agent.py | Conversation lifecycle, memory and response policy |
-| caca/nlp.py | Baseline intent, sentiment and explicit entity extraction |
-| caca/generation.py | Backend interface, fallback and optional DialoGPT |
-| caca/web/index.html | Browser demonstration |
-| tests/ | Unit and API integration tests |
-| evaluation/run.py | Small, deterministic baseline smoke benchmark |
+| Conversation state | Isolated UUID sessions; recent turns and explicitly supplied facts |
+| Memory policy | Conservative extraction, recall, correction and deletion |
+| Generation | Role-aware Qwen2.5-0.5B-Instruct; optional 1.5B and DialoGPT-medium |
+| Dialogue acts | Hashed word/character n-grams and balanced logistic regression; optional zero-shot fallback when no trained artifact is configured |
+| Sentiment | CardiffNLP Twitter-RoBERTa with three labels and configurable abstention |
+| Named entities | BERT token classification with average aggregation |
+| Browser | Native HTML, CSS and JavaScript; response trace, prediction meters and memory controls |
+| Service controls | Local host/origin checks, body-size limit, admission gate and same-origin content policy |
+
+Trained diagnostics are informational. They do not automatically become remembered facts or override the deterministic memory policy.
+
+## Measured results
+
+The final implementation was evaluated with actual model inference, labelled datasets, API tests and real browser sessions.
+
+| Experiment | Result | Evaluation scope |
+| --- | ---: | --- |
+| Dialogue-act classification | **75.93% accuracy · 0.706 macro F1** | 7,740 DailyDialog test utterances; development benchmark |
+| Named entity recognition | **0.960 micro F1** | 100 separately sampled English MultiNERD records; PER, LOC, ORG |
+| Sentiment, conservative default | **70.00% accuracy · 0.739 macro F1** | 300 balanced TweetEval test examples, abstentions counted |
+| Grounded memory recall | **6/6** | New hand-authored application cases; deterministic policy |
+| Open-ended Qwen generation | **6/6 non-empty** | Diagnostic prompts; not a measure of semantic accuracy |
+| Regression suite | **61 tests passed** | Each of Python 3.10 and 3.12 (122 executions) |
+| Browser verification | **Passed** | Chromium desktop/mobile with all trained components; baseline Firefox desktop/mobile |
+| Automated accessibility | **0 detected violations** | Selected axe-core WCAG A/AA rules at two viewport sizes |
+
+### Why these model choices?
+
+The balanced word-and-character dialogue-act model improved selective macro F1 from 0.575 to 0.706 across the development experiments. Average aggregation improved NER micro F1 from 0.774 to 0.960 on the same fresh 100-record test sample.
+
+Qwen2.5-0.5B remains the default transformer because the optional 1.5B model did not show a sufficiently consistent quality advantage in the small diagnostic comparison. The smaller model averaged 3.45 seconds per open-ended response versus 8.82 seconds for 1.5B on separate CPU runners.
+
+The integrated CPU profile measured a **4.40 s warm median response** and **3.28 GiB peak process memory** across four requests. These measurements are indicative, not a controlled hardware or load benchmark.
+
+Read the [complete evaluation report](docs/evaluation.md) for experimental methods, comparison tables, failures, trade-offs and limitations.
+
+## Repository layout
+
+```text
+app.py                      ASGI entry point
+caca/
+  agent.py                  Session lifecycle and dialogue policy
+  api.py                    HTTP schemas, routes and service controls
+  nlp.py                    Language analysis and explicit fact extraction
+  generation.py             Local generation backends
+  dialogue_act.py           Portable supervised classifier
+  model_config.py           Immutable model revision configuration
+  web/                      Conversation Lab (HTML, CSS, JavaScript)
+evaluation/                 Training, benchmarks, browser QA and profiling
+tests/                      Automated regression tests
+docs/evaluation.md           Detailed measured results
+.github/workflows/           Continuous integration and evaluation
+pyproject.toml               Package and dependency configuration
+```
 
 ## API
 
-POST /chat with JSON containing `message` (1–1000 characters) and an optional `conversation_id` UUID. Omit the identifier for a new session; reuse the returned ID to continue. Unknown or expired IDs return 404. DELETE /conversations/{conversation_id} clears that conversation. GET /health reports the configured backend, not model readiness.
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Report the configured backend |
+| POST | `/chat` | Start or continue a conversation |
+| DELETE | `/conversations/{conversation_id}` | Remove a conversation |
+| GET | `/docs` | Interactive OpenAPI documentation |
 
-## Supervised dialogue acts
+Send a JSON request to `POST /chat`:
 
-An optional classifier uses DailyDialog's four communication-act labels (inform, question, directive, commissive), distinct from the rule-based memory policy. Install `.[evaluation]`, run `python -m evaluation.train_dialogue_act`, and set `CACA_DIALOGUE_ACT_MODEL=qa-artifacts/dialogue-act.json` and `CACA_DIAGNOSTICS=1` when starting the app. Without this artifact the zero-shot diagnostic remains available. Training, threshold selection and testing use the dataset's separate splits. The portable JSON contains numeric coefficients, not executable pickle data.
+```json
+{
+  "message": "My name is Alex."
+}
+```
 
-Explicit corrections such as `Actually, I prefer coffee.` update memory. `Forget my name.` deletes that field and clears retained dialogue history; `Forget everything.` clears all facts and history. The browser clears the visible transcript on a successful forget command.
+Reuse the returned `conversation_id` in the next request. Responses include the generated text, policy intent and sentiment, explicit facts, retained turn count, response source, latency, stage timings and optional trained diagnostics. Unknown sessions return 404, invalid input 422, oversized bodies 413 and busy admission 429.
 
-## Release evaluation
+## Configuration
 
-The classifier compares word and character n-gram features and class weighting using validation macro F1; the measured comparison selected the balanced word-and-character model. The default NER aggregation is average, selected on validation data. The NER selection experiment chooses aggregation and person-confidence filtering on validation and uses a separate bounded test pool. Full-model browser checks verify the supervised classifier, deletion and safe text rendering; automated accessibility and resource profiling are included. See workflow outputs for measured results.
+| Environment variable | Default / purpose |
+| --- | --- |
+| `CACA_BACKEND` | `baseline`; alternatives: `qwen`, `dialogpt` |
+| `CACA_DIAGNOSTICS` | Disabled; set to `1` for trained diagnostics |
+| `CACA_QWEN_MODEL` | `Qwen/Qwen2.5-0.5B-Instruct`; supports 1.5B-Instruct |
+| `CACA_DIALOGUE_ACT_MODEL` | Optional path to exported classifier JSON |
+| `CACA_SENTIMENT_THRESHOLD` | `0.55` |
+| `CACA_SENTIMENT_MARGIN` | `0.10` |
+| `CACA_NER_AGGREGATION` | `average` |
+| `CACA_NER_PERSON_THRESHOLD` | `0` |
+| `CACA_MODEL_REVISIONS` | Optional path to immutable model manifest |
 
-For reproducible model loading, run `python -m evaluation.resolve_models` after installing model dependencies and set `CACA_MODEL_REVISIONS=model-revisions.json`. Preserve the generated manifest and exact installed-package list from the run; resolving again may pick different revisions.
+## Reproduce the evaluation
 
-## Final release candidate
-
-The workspace presents policy decisions, trained predictions, explicit memory and per-stage timing separately. A bounded admission gate returns HTTP 429 when the local inference queue is full. Model control delimiters are escaped in conversation content; this is not a general prompt-injection defence. Static browser assets are served under a same-origin content security policy without inline scripts or styles. The default Qwen model remains 0.5B; the optional 1.5B candidate can be selected with `CACA_QWEN_MODEL=Qwen/Qwen2.5-1.5B-Instruct`, subject to CPU/RAM constraints. The final review workflow compares both candidates and validates sentiment threshold selection on fresh samples. See measured results before treating either candidate or threshold as a verified improvement.
-
-## Evaluation
-
-```sh
+```bash
 python -m pytest -q
 python -m evaluation.run
 ```
 
-Tests cover input validation, memory, session isolation, correction, expiry, fallback, and the HTTP interface. The smoke benchmark uses hand-authored examples; its match counts are not estimates of generalisation. The paired dialogue diagnostic compares context-enabled and context-free generation using the same twelve prompts. Run python -m evaluation.dialogue_quality --backend qwen (or dialogpt). Run python -m evaluation.trained_diagnostics to inspect pretrained signals. A deterministic 90-row balanced sample from the external TweetEval test split is available via python -m evaluation.sentiment_benchmark after installing .[model,evaluation]. Model training overlap is possible; independent human response assessment remains outstanding.
+Install `.[model,evaluation]` for the model and dataset experiments.
 
-The measured comparison, browser checks and interpretation are documented in [Evaluation results](docs/evaluation.md).
+```bash
+python -m evaluation.application_dialogue
+python -m evaluation.train_dialogue_act
+python -m evaluation.sentiment_selection
+python -m evaluation.ner_selection
+```
 
-## Limitations and privacy
+Use `python -m evaluation.resolve_models` to record model commit revisions before inference and set `CACA_MODEL_REVISIONS=model-revisions.json`. Preserve the manifest and installed dependency versions when reproducing a run.
 
-State is in memory, process-local and lost on restart. Sessions expire after one hour of inactivity and retain at most eight turns by default. Up to 128 sessions are held; the oldest may be evicted. A shared lock serialises inference, intentionally simplifying state safety for this demonstration. Do not expose this service publicly without authentication, rate limiting, transport security, moderation and a production storage design. Conversation IDs are bearer-like identifiers, not authentication. Avoid entering confidential information. No promise of clinical, factual or safety reliability is made.
+**Execution evidence:** [regression tests](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593148) · [model and sentiment comparison](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593194) · [full integration, accessibility and resource profile](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593109).
 
+## Scope and limitations
+
+CACA is a local research prototype. It is not a production assistant or a general-purpose reasoning benchmark. The small language models can misunderstand constraints or provide incorrect answers; explicit memory supports a limited set of patterns. Benchmark samples are domain-specific, and pretrained-model training overlap is possible. Diagnostic scores are not calibrated probabilities.
+
+Conversation state is process-local and temporary: up to 128 sessions, eight retained turns per session and one-hour idle expiry by default. Forgetting facts clears the retained dialogue history and visible browser transcript; New chat removes the current session. Avoid confidential input.
+
+The service is designed for loopback use. Public deployment requires authentication, transport security, moderation, a production storage design and further security and concurrency testing.
+
+### References
+
+[DailyDialog](https://huggingface.co/datasets/DeepPavlov/daily_dialog) · [TweetEval](https://huggingface.co/datasets/cardiffnlp/tweet_eval) · [MultiNERD](https://huggingface.co/datasets/Babelscape/multinerd) · [Qwen2.5](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) · [DialoGPT](https://huggingface.co/microsoft/DialoGPT-medium) · [Sentiment model](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest) · [NER model](https://huggingface.co/dslim/bert-base-NER).
+
+Dataset and model terms apply separately; see their respective cards.
