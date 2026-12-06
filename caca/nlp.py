@@ -67,6 +67,18 @@ def analyse(message: str) -> Analysis:
     return Analysis(intent, "positive" if score > 0 else "negative" if score < 0 else "neutral", entities, recall)
 
 
+def selective_label(labels: list[str], scores: list[float], *, threshold: float = 0.65, margin: float = 0.15) -> dict:
+    """Abstain on weak or ambiguous scores; these are not calibrated probabilities."""
+    if not labels or len(labels) != len(scores):
+        raise ValueError("Invalid label scores")
+    ranked = sorted(zip(labels, scores), key=lambda item: item[1], reverse=True)
+    label, score = ranked[0]
+    gap = score - ranked[1][1] if len(ranked) > 1 else score
+    accepted = score >= threshold and gap >= margin
+    return {"label": label.lower() if accepted else "uncertain", "candidate": label.lower(),
+            "score": round(float(score), 3), "margin": round(float(gap), 3), "accepted": accepted}
+
+
 class TrainedDiagnostics:
     """Pretrained sentiment, zero-shot intent and NER; never write NER spans to memory."""
     def __init__(self):
@@ -76,16 +88,16 @@ class TrainedDiagnostics:
         if self._pipelines is None:
             from transformers import pipeline
             self._pipelines = (
-                pipeline("sentiment-analysis", model="distilbert/distilbert-base-uncased-finetuned-sst-2-english", device=-1),
+                pipeline("sentiment-analysis", model="cardiffnlp/twitter-roberta-base-sentiment-latest", device=-1),
                 pipeline("zero-shot-classification", model="typeform/distilbert-base-uncased-mnli", device=-1),
                 pipeline("token-classification", model="dslim/bert-base-NER", aggregation_strategy="simple", device=-1),
             )
         sentiment, intent, ner = self._pipelines
-        s = sentiment(message, truncation=True)[0]
+        sentiments = sentiment(message, truncation=True, top_k=None)
         labels = ["greeting", "farewell", "question", "request", "complaint", "personal information", "other"]
-        i = intent(message, labels)
+        i = intent(message, labels, hypothesis_template="The speaker is expressing a {}.")
         entities = [{"text": message[int(e["start"]):int(e["end"])], "label": e["entity_group"], "score": round(float(e["score"]), 3)}
                     for e in ner(message)]
-        return {"sentiment": {"label": s["label"].lower(), "score": round(float(s["score"]), 3)},
-                "intent": {"label": i["labels"][0], "score": round(float(i["scores"][0]), 3)},
+        return {"sentiment": selective_label([s["label"] for s in sentiments], [s["score"] for s in sentiments], threshold=0.55, margin=0.10),
+                "intent": selective_label(i["labels"], i["scores"]),
                 "named_entities": entities}

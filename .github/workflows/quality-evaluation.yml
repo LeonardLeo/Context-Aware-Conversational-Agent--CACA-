@@ -36,19 +36,44 @@ jobs:
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -e ".[model]"
       - run: python -m evaluation.trained_diagnostics
+  sentiment-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -e '.[model,evaluation]'
+      - run: python -m evaluation.sentiment_benchmark | tee sentiment-benchmark.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sentiment-benchmark
+          path: sentiment-benchmark.json
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        backend: [baseline, qwen]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - if: matrix.backend == 'qwen'
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -e ".[dev]" playwright
+      - if: matrix.backend == 'qwen'
+        run: python -m pip install -e ".[model]"
       - run: python -m playwright install --with-deps chromium
       - run: python -m evaluation.browser_quality
+        env:
+          QA_BACKEND: ${{ matrix.backend }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-screenshots
+          name: browser-screenshots-${{ matrix.backend }}
           path: qa-artifacts/

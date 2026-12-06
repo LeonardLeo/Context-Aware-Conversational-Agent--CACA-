@@ -3,7 +3,10 @@ import os
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from urllib.parse import urlsplit
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -45,9 +48,23 @@ def create_app(agent: Agent | None = None) -> FastAPI:
         if mode not in backends:
             raise ValueError("CACA_BACKEND must be baseline, dialogpt or qwen")
         agent = Agent(backends[mode](), diagnostics=TrainedDiagnostics() if os.getenv("CACA_DIAGNOSTICS") == "1" else None)
-    app = FastAPI(title="Context-Aware Conversational Agent", version="0.3.0")
+    app = FastAPI(title="Context-Aware Conversational Agent", version="0.4.0")
     app.state.agent = agent
     app.add_middleware(NoCacheMiddleware)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]", "testserver"])
+
+    @app.middleware("http")
+    async def local_origin(request: Request, call_next):
+        origin = request.headers.get("origin")
+        if origin and request.method not in {"GET", "HEAD", "OPTIONS"}:
+            parsed = urlsplit(origin)
+            if parsed.scheme != request.url.scheme or parsed.netloc != request.url.netloc:
+                return JSONResponse({"detail": "Cross-origin writes are not allowed"}, status_code=403)
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
 
     @app.get("/", include_in_schema=False)
     def home():

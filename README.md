@@ -13,7 +13,7 @@ The application combines bounded conversation state, a structured API, a live br
 - Labels response sources and falls back to the baseline if inference fails.
 - Expires idle sessions, limits memory, and allows explicit deletion.
 
-The local baseline recognises a narrow set of language patterns. Optional pretrained sentiment, zero-shot intent and named-entity models provide separate diagnostics; only explicit first-person statements update memory. No external model is needed in baseline mode.
+The local baseline recognises a narrow set of language patterns. Optional three-class sentiment, zero-shot intent and named-entity models provide separate diagnostics; only explicit first-person statements update memory. No external model is needed in baseline mode.
 
 ## Run locally
 
@@ -37,7 +37,7 @@ python -m pip install -e ".[model]"
 CACA_BACKEND=qwen python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-On PowerShell, set `$env:CACA_BACKEND="qwen"` before running uvicorn. Model weights are downloaded on first open-ended inference; this requires network access, disk space and sufficient RAM. The backend uses greedy generation and bounded input tokens. Select dialogpt instead to reproduce the older baseline. Set CACA_DIAGNOSTICS=1 to enable pretrained diagnostics (additional downloads). Models may produce irrelevant or inappropriate responses; diagnostic scores are not calibrated probabilities.
+On PowerShell, set `$env:CACA_BACKEND="qwen"` before running uvicorn. Model weights are downloaded on first open-ended inference; this requires network access, disk space and sufficient RAM. The backend uses greedy generation and bounded input tokens. Select dialogpt instead to reproduce the older baseline. Set CACA_DIAGNOSTICS=1 to enable pretrained diagnostics (additional downloads). Models may produce irrelevant or inappropriate responses; diagnostic scores are not calibrated probabilities. Ambiguous sentiment and intent predictions abstain as uncertain.
 
 ## Architecture
 
@@ -74,7 +74,7 @@ python -m pytest -q
 python -m evaluation.run
 ```
 
-Tests cover input validation, memory, session isolation, correction, expiry, fallback, and the HTTP interface. The smoke benchmark uses hand-authored examples; its match counts are not estimates of generalisation. The paired dialogue diagnostic compares context-enabled and context-free generation using the same twelve prompts. Run python -m evaluation.dialogue_quality --backend qwen (or dialogpt). Run python -m evaluation.trained_diagnostics to inspect pretrained signals. Independent labelled datasets and human response assessment remain outstanding.
+Tests cover input validation, memory, session isolation, correction, expiry, fallback, and the HTTP interface. The smoke benchmark uses hand-authored examples; its match counts are not estimates of generalisation. The paired dialogue diagnostic compares context-enabled and context-free generation using the same twelve prompts. Run python -m evaluation.dialogue_quality --backend qwen (or dialogpt). Run python -m evaluation.trained_diagnostics to inspect pretrained signals. A deterministic 90-row balanced sample from the external TweetEval test split is available via python -m evaluation.sentiment_benchmark after installing .[model,evaluation]. Model training overlap is possible; independent human response assessment remains outstanding.
 
 The measured comparison, browser checks and interpretation are documented in [Evaluation results](docs/evaluation.md).
 

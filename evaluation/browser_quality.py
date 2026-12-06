@@ -13,7 +13,8 @@ OUT.mkdir(exist_ok=True)
 
 def run():
     import os
-    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", "8765"], env={**os.environ, "CACA_BACKEND": "baseline"})
+    backend = os.getenv("QA_BACKEND", "baseline")
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", "8765"], env={**os.environ, "CACA_BACKEND": backend, "CACA_DIAGNOSTICS": "1" if backend == "qwen" else "0"})
     checks = []
     try:
         for _ in range(100):
@@ -32,18 +33,24 @@ def run():
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.goto(URL)
-                expect(page.locator("#backend")).to_contain_text("rule-based")
+                expect(page.locator("#backend")).to_contain_text("qwen-instruct" if backend == "qwen" else "rule-based")
                 page.screenshot(path=str(OUT / f"{label}-initial.png"), full_page=True)
                 field = page.get_by_role("textbox", name="Message")
                 field.fill("My name is Alex.")
                 field.press("Enter")
-                expect(page.get_by_text("I'll remember that for this conversation.", exact=False)).to_be_visible()
+                expect(page.get_by_text("I'll remember that for this conversation.", exact=False)).to_be_visible(timeout=180000)
                 field.fill("What is my name?")
                 page.get_by_role("button", name="Send").click()
                 expect(page.get_by_text("Your name is Alex.", exact=False)).to_be_visible()
                 expect(page.locator("#memory")).to_contain_text("Alex")
                 expect(page.locator("#intent")).to_have_text("recall")
                 expect(page.locator("#turns")).to_have_text("2")
+                if backend == "qwen":
+                    field.fill("Suggest two ways to practise Python.")
+                    field.press("Enter")
+                    expect(page.locator("#source")).to_have_text("qwen-instruct", timeout=180000)
+                    expect(page.locator("#diagnostics")).to_contain_text("Sentiment:", timeout=180000)
+                    assert len(page.locator(".turn.agent .bubble").last.inner_text()) > 10
                 page.screenshot(path=str(OUT / f"{label}-conversation.png"), full_page=True)
                 page.get_by_role("button", name="New chat").click()
                 expect(page.get_by_text("Your name is Alex.", exact=False)).to_have_count(0)
@@ -57,7 +64,7 @@ def run():
                 checks.append({"viewport": label, "dimensions": [width,height], "backend_loaded": True, "keyboard_send": True, "button_send": True, "multi_turn_recall": True, "reset_isolation": True, "no_horizontal_overflow": no_overflow, "uncaught_js_errors": errors})
                 page.close()
             browser.close()
-        print(json.dumps({"checks": checks, "backend": "baseline", "browser": "chromium"}, indent=2))
+        print(json.dumps({"checks": checks, "backend": backend, "browser": "chromium"}, indent=2))
     finally:
         server.terminate()
         server.wait(timeout=10)

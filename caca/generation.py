@@ -1,5 +1,15 @@
 """Interchangeable response backends; no model download at import."""
 from typing import Protocol
+import re
+
+
+def complete_response(text: str, *, exhausted: bool) -> str:
+    """When the token budget is exhausted, retain complete sentences only."""
+    text = text.strip()
+    if not exhausted or not text:
+        return text
+    boundaries = list(re.finditer(r'[.!?](?=\s|$)', text))
+    return text[:boundaries[-1].end()].strip() if boundaries else ""
 
 class Generator(Protocol):
     name: str
@@ -74,7 +84,7 @@ class InstructionGenerator:
             "You are a concise, helpful conversation partner. Use prior user messages "
             "when relevant, distinguish the user's facts from your own, respect corrections "
             "and constraints, and ask for clarification when needed. Do not invent facts. "
-            "Respond in one to three sentences."
+            "Answer the user directly in at most three short sentences. Do not add unsolicited lists. If asked for a specific number of items, give exactly that number."
         )}
         pairs = history[-(len(history) // 2 * 2):] if history else []
         turns = [{"role": "user" if i % 2 == 0 else "assistant", "content": t}
@@ -90,7 +100,8 @@ class InstructionGenerator:
                 raise ValueError("Current message exceeds token budget")
             turns = turns[2:]
         with torch.inference_mode():
-            output = model.generate(**inputs, max_new_tokens=96, do_sample=False,
+            output = model.generate(**inputs, max_new_tokens=160, do_sample=False,
                                     pad_token_id=tokenizer.eos_token_id)
-        return tokenizer.decode(output[0, inputs.input_ids.shape[-1]:],
-                                skip_special_tokens=True).strip()
+        generated = output[0, inputs.input_ids.shape[-1]:]
+        text = tokenizer.decode(generated, skip_special_tokens=True)
+        return complete_response(text, exhausted=len(generated) >= 160)
