@@ -134,3 +134,37 @@ NER aggregation and person-confidence threshold were selected using 100 validati
 True/false-positive/false-negative counts changed from 106/44/18 to 121/7/3. Person counts changed from 41/24/10 to 50/3/1. The application now defaults to average aggregation. This experiment is limited to 100 bounded English test records and three entity types from MultiNERD; it does not establish performance on all conversational language. Earlier NER samples and results remain separate.
 
 36 regression tests passed on both Python 3.10 and 3.12 in [the regression run](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47596305005). Baseline Firefox browser checks also passed. Integrated classifier/browser, resource and accessibility results must be verified from their own runs. The local API adds body-size limits, malformed-origin handling and a restrictive local content policy (inline scripts/styles remain permitted); this is not a production security certification.
+
+
+## Final five-round review (6 December 2026)
+
+The implementation is fixed at commit `eec2bc90363b2f9c71d064f2ae3014f29d1754a8`. The five checkpoint suites passed independently on Python 3.12: 50, 53, 58, 60 and 61 tests respectively. The final 61-test suite passed on both Python 3.10 and 3.12. Checkpoint 1 tightened recall routing and correction; checkpoint 2 protected literal chat role delimiters and added application dialogue probes; checkpoint 3 validated classification scores and introduced a fresh sentiment selection experiment; checkpoint 4 bounded local inference admission and measured per-stage response timing; checkpoint 5 separated static assets, tightened the content security policy and redesigned the browser workspace.
+
+### Application-level dialogue comparison
+
+Both Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct completed six hand-authored grounded recall cases and six open-ended generation cases. The six recall cases were resolved by the explicit dialogue policy, not the language model. All six open-ended responses for each model were non-empty and came from the transformer. The mean measured open-ended response times were 3.45 and 8.82 seconds respectively on separate hosted CPU runners, with different output lengths. Neither model consistently followed exact suggestion-count instructions. The smaller model sometimes duplicated the empathy prefix, and the larger model sometimes gave more useful contextual suggestions, but it did not demonstrate a clear overall advantage on this small diagnostic set. Retain 0.5B as the default transformer model; the 1.5B candidate remains optional. This is not a broad semantic quality benchmark.
+
+### Expanded sentiment evaluation
+
+The RoBERTa sentiment model was evaluated using 180 validation examples and 300 fresh balanced test examples, excluding the original 90 test examples. Selection on validation macro F1 chose threshold 0.50, margin 0.00, subject to at least 80% coverage.
+
+| Metric | Existing 0.55/0.10 | Selected 0.50/0.00 |
+| --- | ---: | ---: |
+| Overall accuracy | 0.7000 | 0.7367 |
+| Macro F1 | 0.7390 | 0.7531 |
+| Coverage | 0.8933 | 0.9567 |
+| Accepted accuracy | 0.7836 | 0.7700 |
+| Abstentions | 32 | 13 |
+
+The more conservative threshold remains the default. The selected configuration is available through environment variables. Test results may overlap with pretrained model training data; no independence or general conversational accuracy claim is made.
+
+### Browser and reproducibility checks
+
+Baseline Chromium and Firefox desktop/mobile tests passed. The final Qwen browser tests with pretrained diagnostics passed on both viewports; real browser screenshots were captured. The interface separates policy signals and trained diagnostics, displays per-stage timing, and includes direct memory clearing. The final combined supervised-classifier/axe/resource workflow was still executing at the point of recording this report; the preceding implementation passed its integrated browser and automated accessibility checks. No full production security, performance, or accessibility certification is implied. The implementation uses same-origin static scripts and styles and local request admission controls, not a public deployment architecture.
+
+- [Five checkpoint suites, both Qwen candidates and expanded sentiment evaluation](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593194)
+- [Python 3.10 and 3.12 regression tests](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593148)
+- [Qwen and baseline browser tests and screenshots](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593102)
+- [Supervised dialogue-act, NER and integrated browser workflow](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593109)
+
+The project is a local applied NLP research prototype, with deterministic memory, supervised dialogue-act classification, pretrained sentiment and entity diagnostics, and selectable local generation backends. It does not establish production readiness or general-purpose conversational intelligence.
