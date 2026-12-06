@@ -100,7 +100,7 @@ class TrainedDiagnostics:
             self._pipelines = (
                 pipeline("sentiment-analysis", model="cardiffnlp/twitter-roberta-base-sentiment-latest", device=-1),
                 None if self._act_path else pipeline("zero-shot-classification", model="typeform/distilbert-base-uncased-mnli", device=-1),
-                pipeline("token-classification", model="dslim/bert-base-NER", aggregation_strategy="simple", device=-1),
+                pipeline("token-classification", model="dslim/bert-base-NER", aggregation_strategy=os.getenv("CACA_NER_AGGREGATION", "simple"), device=-1),
             )
         sentiment, intent, ner = self._pipelines
         sentiments = sentiment(message, truncation=True, max_length=512, top_k=None)
@@ -114,7 +114,7 @@ class TrainedDiagnostics:
             i = intent(message, labels, hypothesis_template="The speaker is expressing a {}.")
             act = {**selective_label(i["labels"], i["scores"]), "source": "zero-shot-intent"}
         entities = [{"text": message[int(e["start"]):int(e["end"])], "label": e["entity_group"], "score": round(float(e["score"]), 3)}
-                    for e in ner(message)]
+                    for e in ner(message) if e["entity_group"] != "PER" or float(e["score"]) >= float(os.getenv("CACA_NER_PERSON_THRESHOLD", "0"))]
         return {"sentiment": selective_label([s["label"] for s in sentiments], [s["score"] for s in sentiments], threshold=0.55, margin=0.10),
                 "intent": act,
                 "named_entities": entities}
