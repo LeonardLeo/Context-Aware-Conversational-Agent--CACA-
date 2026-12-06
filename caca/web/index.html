@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CACA — Conversation Lab</title>
+<style>
+:root{color-scheme:light;--ink:#202938;--paper:#f5f0e8;--accent:#956b47;--line:#ded6ca}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:850px;margin:0 auto;padding:36px 20px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid var(--line);padding-bottom:18px}
+small{letter-spacing:.12em;text-transform:uppercase;color:#725033}h1{font:normal clamp(28px,5vw,46px)/1.15 Georgia,serif;margin:8px 0}p{margin:8px 0}button,input{font:inherit}
+button{border:1px solid var(--ink);border-radius:8px;padding:10px 16px;cursor:pointer;background:var(--ink);color:white}button:disabled{opacity:.5;cursor:not-allowed}
+#reset{background:transparent;color:var(--ink);white-space:nowrap}#messages{min-height:240px;max-height:55vh;overflow:auto;padding:20px 0;display:flex;flex-direction:column;gap:15px}
+.turn{max-width:90%;padding:12px 16px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:white;border:1px solid var(--line)}
+.user{align-self:flex-end;background:var(--ink);color:white;border-color:var(--ink)}.meta{font-size:12px;color:#6d6258;white-space:normal;margin-top:8px}
+form{display:flex;gap:8px}input{min-width:0;flex:1;padding:12px;border:1px solid #b9ab99;border-radius:8px;background:white;color:var(--ink)}#status{min-height:24px;color:#725033;font-size:14px}
+:focus-visible{outline:3px solid #a7794e;outline-offset:3px}@media(max-width:480px){header{flex-wrap:wrap}main{padding:20px 12px}}
+</style></head>
+<body><main><header><div><small>Applied NLP · Local demonstration</small><h1>Conversation Lab</h1><p>Explore conversation memory, intent and sentiment.</p></div><button id="reset" type="button">New chat</button></header>
+<p id="backend">Checking backend…</p><div id="messages" role="log" aria-live="polite"></div>
+<form id="form"><input id="message" aria-label="Message" maxlength="1000" required autocomplete="off" placeholder="Try: My name is Alex"><button id="send">Send</button></form>
+<p id="status" role="status"></p><p>Demo only. Avoid sensitive information. Conversation state is temporary.</p></main>
+<script>
+const log = document.querySelector('#messages'), input = document.querySelector('#message'), status = document.querySelector('#status'), send = document.querySelector('#send'), reset = document.querySelector('#reset');
+let session = null;
+function add(text, type, meta) {
+  const el = document.createElement('div'); el.className = 'turn ' + type; el.textContent = text;
+  if (meta) {const info = document.createElement('div'); info.className='meta'; info.textContent=meta;el.append(info);}
+  log.append(el); log.scrollTop=log.scrollHeight;
+}
+function busy(value){send.disabled=value;reset.disabled=value;input.disabled=value;}
+function intro(){add('Hello. Tell me your name or favourite colour, then ask me to recall it.','agent');}
+intro();
+fetch('/health').then(r=>r.json()).then(d=>{document.querySelector('#backend').textContent='Configured backend: '+d.configured_backend;}).catch(()=>{document.querySelector('#backend').textContent='Backend unavailable';});
+document.querySelector('#form').addEventListener('submit', async e=>{
+ e.preventDefault();const message=input.value.trim();if(!message)return;
+ busy(true);status.textContent='Processing…';add(message,'user');input.value='';
+ try{const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,conversation_id:session})});
+ if(!r.ok){if(r.status===404)session=null;throw Error('Request failed ('+r.status+'). Please retry.');}
+ const d=await r.json();session=d.conversation_id;add(d.response,'agent',d.intent+' · '+d.sentiment+' · '+d.response_source);status.textContent='';
+ }catch(err){status.textContent=err.message;input.value=message;}finally{busy(false);input.focus();}
+});
+reset.addEventListener('click',async()=>{
+ busy(true);status.textContent='';
+ try{if(session){const r=await fetch('/conversations/'+session,{method:'DELETE'});if(!r.ok&&r.status!==404)throw Error('Reset failed');}
+ session=null;log.replaceChildren();intro();}catch(err){status.textContent=err.message;}finally{busy(false);input.focus();}
+});
+</script></body></html>
