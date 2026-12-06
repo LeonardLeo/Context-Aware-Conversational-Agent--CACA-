@@ -1,0 +1,43 @@
+name: Dialogue and browser evaluation
+on:
+  push:
+    branches: [refactor/context-aware-agent]
+    paths:
+      - 'evaluation/**'
+      - 'caca/**'
+      - '.github/workflows/quality-evaluation.yml'
+permissions:
+  contents: read
+jobs:
+  dialogue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -e ".[model]"
+      - run: python -m evaluation.dialogue_quality | tee dialogue-quality.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dialogue-quality
+          path: dialogue-quality.json
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]" playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m evaluation.browser_quality
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-screenshots
+          path: qa-artifacts/

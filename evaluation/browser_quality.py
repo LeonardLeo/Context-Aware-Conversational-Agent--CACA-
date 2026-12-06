@@ -1,0 +1,62 @@
+"""Real Chromium end-to-end checks, using the local baseline service."""
+from pathlib import Path
+import json
+import subprocess
+import sys
+import time
+from urllib.request import urlopen
+from playwright.sync_api import sync_playwright, expect
+
+URL = "http://127.0.0.1:8765"
+OUT = Path("qa-artifacts")
+OUT.mkdir(exist_ok=True)
+
+def run():
+    import os
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", "8765"], env={**os.environ, "CACA_BACKEND": "baseline"})
+    checks = []
+    try:
+        for _ in range(100):
+            try:
+                with urlopen(URL + "/health", timeout=1) as r:
+                    if r.status == 200:
+                        break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise RuntimeError("Server did not start")
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            for width, height, label in [(1440, 900, "desktop"), (390, 844, "mobile")]:
+                page = browser.new_page(viewport={"width": width, "height": height})
+                errors = []
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                page.goto(URL)
+                expect(page.locator("#backend")).to_contain_text("rule-based")
+                page.screenshot(path=str(OUT / f"{label}-initial.png"), full_page=True)
+                field = page.get_by_role("textbox", name="Message")
+                field.fill("My name is Alex.")
+                field.press("Enter")
+                expect(page.get_by_text("I'll remember that for this conversation.", exact=False)).to_be_visible()
+                field.fill("What is my name?")
+                page.get_by_role("button", name="Send").click()
+                expect(page.get_by_text("Your name is Alex.", exact=False)).to_be_visible()
+                page.screenshot(path=str(OUT / f"{label}-conversation.png"), full_page=True)
+                page.get_by_role("button", name="New chat").click()
+                expect(page.get_by_text("Your name is Alex.", exact=False)).to_have_count(0)
+                field.fill("What is my name?")
+                field.press("Enter")
+                expect(page.get_by_text("You haven't told me your name yet.", exact=False)).to_be_visible()
+                no_overflow = page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                assert no_overflow, f"Horizontal overflow on {label}"
+                assert not errors, errors
+                checks.append({"viewport": label, "dimensions": [width,height], "backend_loaded": True, "keyboard_send": True, "button_send": True, "multi_turn_recall": True, "reset_isolation": True, "no_horizontal_overflow": no_overflow, "uncaught_js_errors": errors})
+                page.close()
+            browser.close()
+        print(json.dumps({"checks": checks, "backend": "baseline", "browser": "chromium"}, indent=2))
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+
+if __name__ == "__main__":
+    run()
