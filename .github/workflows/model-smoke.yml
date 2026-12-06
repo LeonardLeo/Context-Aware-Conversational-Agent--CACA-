@@ -1,0 +1,42 @@
+name: Transformer inference smoke test
+on:
+  push:
+    branches: [refactor/context-aware-agent]
+    paths:
+      - '.github/workflows/model-smoke.yml'
+      - 'caca/generation.py'
+      - 'caca/agent.py'
+      - 'pyproject.toml'
+permissions:
+  contents: read
+jobs:
+  inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -e ".[model,dev]"
+      - name: Run real model inference
+        run: |
+          python - <<'PY'
+          import json
+          import time
+          from caca.generation import DialoGPTGenerator
+          from caca.agent import Agent
+          generator = DialoGPTGenerator()
+          start = time.perf_counter()
+          first = generator.respond([], "I enjoy reading science fiction.")
+          assert first.strip(), "Empty first generation"
+          second = generator.respond(["I enjoy reading science fiction.", first], "What kind of books do you enjoy?")
+          assert second.strip(), "Empty contextual generation"
+          print(json.dumps({"model": generator.model_id, "first_response": first, "contextual_response": second, "elapsed_seconds_including_loading": round(time.perf_counter()-start, 3)}, indent=2))
+          agent = Agent(generator)
+          turn = agent.chat("Tell me about your favourite books.")
+          assert turn["response_source"] == "dialogpt", turn
+          assert turn["response"].strip()
+          print(json.dumps({"agent_response": turn["response"], "source": turn["response_source"]}, indent=2))
+          PY
