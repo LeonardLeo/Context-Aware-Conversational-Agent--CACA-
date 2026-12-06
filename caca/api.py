@@ -51,19 +51,25 @@ def create_app(agent: Agent | None = None) -> FastAPI:
     app = FastAPI(title="Context-Aware Conversational Agent", version="0.4.0")
     app.state.agent = agent
     app.add_middleware(NoCacheMiddleware)
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]", "testserver"])
 
     @app.middleware("http")
     async def local_origin(request: Request, call_next):
         origin = request.headers.get("origin")
         if origin and request.method not in {"GET", "HEAD", "OPTIONS"}:
-            parsed = urlsplit(origin)
-            if parsed.scheme != request.url.scheme or parsed.netloc != request.url.netloc:
+            try:
+                parsed = urlsplit(origin)
+            except ValueError:
+                return JSONResponse({"detail": "Invalid origin"}, status_code=403)
+            if parsed.scheme != request.url.scheme or parsed.netloc != request.url.netloc or parsed.path or parsed.query or parsed.fragment:
                 return JSONResponse({"detail": "Cross-origin writes are not allowed"}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
+        if request.url.path == "/":
+            response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         return response
 
     @app.get("/", include_in_schema=False)
@@ -101,3 +107,31 @@ class NoCacheMiddleware:
                 message.setdefault("headers", []).append((b"cache-control", b"no-store"))
             await send(message)
         await self.app(scope, receive, send_no_cache)
+
+class BodyLimitMiddleware:
+    """Bound actual request bytes for the local chat endpoint."""
+    def __init__(self, app, limit=16384):
+        self.app, self.limit = app, limit
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("path") != "/chat" or scope.get("method") != "POST":
+            return await self.app(scope, receive, send)
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > self.limit:
+                return await JSONResponse({"detail":"Request body too large"}, status_code=413)(scope, receive, send)
+            body.extend(chunk)
+            if not message.get("more_body", False):
+                break
+        delivered = False
+        async def replay():
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type":"http.request","body":bytes(body),"more_body":False}
+            return await receive()
+        return await self.app(scope, replay, send)

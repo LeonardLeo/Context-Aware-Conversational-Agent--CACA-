@@ -71,7 +71,11 @@ POST /chat with JSON containing `message` (1–1000 characters) and an optional 
 
 An optional classifier uses DailyDialog's four communication-act labels (inform, question, directive, commissive), distinct from the rule-based memory policy. Install `.[evaluation]`, run `python -m evaluation.train_dialogue_act`, and set `CACA_DIALOGUE_ACT_MODEL=qa-artifacts/dialogue-act.json` and `CACA_DIAGNOSTICS=1` when starting the app. Without this artifact the zero-shot diagnostic remains available. Training, threshold selection and testing use the dataset's separate splits. The portable JSON contains numeric coefficients, not executable pickle data.
 
-Explicit corrections such as `Actually, I prefer coffee.` update memory. `Forget my name.` deletes that field and clears retained dialogue history; `Forget everything.` clears all facts and history. The browser transcript may remain visible until New chat.
+Explicit corrections such as `Actually, I prefer coffee.` update memory. `Forget my name.` deletes that field and clears retained dialogue history; `Forget everything.` clears all facts and history. The browser clears the visible transcript on a successful forget command.
+
+## Release evaluation
+
+The classifier compares word and character n-gram features and class weighting using validation macro F1. The NER selection experiment chooses aggregation and person-confidence filtering on validation and uses a separate bounded test pool. Full-model browser checks verify the supervised classifier, deletion and safe text rendering; automated accessibility and resource profiling are included. See workflow outputs for measured results.
 
 ## Evaluation
 

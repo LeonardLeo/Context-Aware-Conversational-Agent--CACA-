@@ -27,7 +27,8 @@ def run():
         else:
             raise RuntimeError("Server did not start")
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            engine=os.getenv("QA_BROWSER","chromium")
+            browser = getattr(p,engine).launch()
             for width, height, label in [(1440, 900, "desktop"), (390, 844, "mobile")]:
                 page = browser.new_page(viewport={"width": width, "height": height})
                 errors = []
@@ -51,7 +52,23 @@ def run():
                     expect(page.locator("#source")).to_have_text("qwen-instruct", timeout=180000)
                     expect(page.locator("#diagnostics")).to_contain_text("Sentiment:", timeout=180000)
                     assert len(page.locator(".turn.agent .bubble").last.inner_text()) > 10
+                if os.getenv("CACA_DIALOGUE_ACT_MODEL"):
+                    expect(page.locator("#diagnostics")).to_contain_text("supervised-dialogue-act", timeout=180000)
                 page.screenshot(path=str(OUT / f"{label}-conversation.png"), full_page=True)
+                if os.getenv("QA_AXE_PATH"):
+                    page.add_script_tag(path=os.environ["QA_AXE_PATH"])
+                    audit=page.evaluate("""async () => {const r=await axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}});return r.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}))}""")
+                    print(json.dumps({"viewport":label,"axe_violations":audit}))
+                    assert not [v for v in audit if v["impact"] in ("critical","serious")],audit
+                field.fill("Forget my name.")
+                field.press("Enter")
+                expect(page.locator("#memory")).to_contain_text("No facts recorded",timeout=180000)
+                expect(page.get_by_text("Your name is Alex.",exact=False)).to_have_count(0)
+                field.fill("<img src=x onerror=alert(1)>")
+                field.press("Enter")
+                expect(page.get_by_text("<img src=x onerror=alert(1)>",exact=True).first).to_be_visible(timeout=180000)
+                expect(page.locator("#messages img")).to_have_count(0)
+                expect(page.locator("#send")).to_be_enabled(timeout=180000)
                 page.get_by_role("button", name="New chat").click()
                 expect(page.get_by_text("Your name is Alex.", exact=False)).to_have_count(0)
                 expect(page.locator("#memory")).to_contain_text("No facts recorded")
@@ -64,7 +81,7 @@ def run():
                 checks.append({"viewport": label, "dimensions": [width,height], "backend_loaded": True, "keyboard_send": True, "button_send": True, "multi_turn_recall": True, "reset_isolation": True, "no_horizontal_overflow": no_overflow, "uncaught_js_errors": errors})
                 page.close()
             browser.close()
-        print(json.dumps({"checks": checks, "backend": backend, "browser": "chromium"}, indent=2))
+        print(json.dumps({"checks": checks, "backend": backend, "browser": engine}, indent=2))
     finally:
         server.terminate()
         server.wait(timeout=10)
