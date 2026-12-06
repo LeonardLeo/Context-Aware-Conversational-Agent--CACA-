@@ -74,12 +74,20 @@ def create_app(agent: Agent | None = None, *, max_inflight: int = 2) -> FastAPI:
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         if request.url.path == "/":
-            response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+            response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         return response
 
     @app.get("/", include_in_schema=False)
     def home():
         return FileResponse(Path(__file__).with_name("web") / "index.html")
+
+    @app.get("/assets/lab.css", include_in_schema=False)
+    def stylesheet():
+        return FileResponse(Path(__file__).with_name("web") / "lab.css", media_type="text/css")
+
+    @app.get("/assets/lab.js", include_in_schema=False)
+    def javascript():
+        return FileResponse(Path(__file__).with_name("web") / "lab.js", media_type="text/javascript")
 
     @app.get("/health")
     def health():

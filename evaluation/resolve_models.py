@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from huggingface_hub import HfApi
 
-MODELS=["Qwen/Qwen2.5-0.5B-Instruct","cardiffnlp/twitter-roberta-base-sentiment-latest","dslim/bert-base-NER","typeform/distilbert-base-uncased-mnli","microsoft/DialoGPT-medium"]
+MODELS=["Qwen/Qwen2.5-0.5B-Instruct","Qwen/Qwen2.5-1.5B-Instruct","cardiffnlp/twitter-roberta-base-sentiment-latest","dslim/bert-base-NER","typeform/distilbert-base-uncased-mnli","microsoft/DialoGPT-medium"]
 
 if __name__=="__main__":
     api=HfApi()

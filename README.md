@@ -79,6 +79,10 @@ The classifier compares word and character n-gram features and class weighting u
 
 For reproducible model loading, run `python -m evaluation.resolve_models` after installing model dependencies and set `CACA_MODEL_REVISIONS=model-revisions.json`. Preserve the generated manifest and exact installed-package list from the run; resolving again may pick different revisions.
 
+## Final release candidate
+
+The workspace presents policy decisions, trained predictions, explicit memory and per-stage timing separately. A bounded admission gate returns HTTP 429 when the local inference queue is full. Model control delimiters are escaped in conversation content; this is not a general prompt-injection defence. Static browser assets are served under a same-origin content security policy without inline scripts or styles. The default Qwen model remains 0.5B; the optional 1.5B candidate can be selected with `CACA_QWEN_MODEL=Qwen/Qwen2.5-1.5B-Instruct`, subject to CPU/RAM constraints. The final review workflow compares both candidates and validates sentiment threshold selection on fresh samples. See measured results before treating either candidate or threshold as a verified improvement.
+
 ## Evaluation
 
 ```sh

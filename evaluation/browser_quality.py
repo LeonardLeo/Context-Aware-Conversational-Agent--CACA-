@@ -41,11 +41,12 @@ def run():
                 field.press("Enter")
                 expect(page.get_by_text("I'll remember that for this conversation.", exact=False)).to_be_visible(timeout=180000)
                 field.fill("What is my name?")
-                page.get_by_role("button", name="Send").click()
+                page.get_by_role("button", name="Send", exact=True).click()
                 expect(page.get_by_text("Your name is Alex.", exact=False)).to_be_visible()
                 expect(page.locator("#memory")).to_contain_text("Alex")
                 expect(page.locator("#intent")).to_have_text("recall")
                 expect(page.locator("#turns")).to_have_text("2")
+                expect(page.locator("#timings")).to_contain_text("Policy / generation")
                 if backend == "qwen":
                     field.fill("Suggest two ways to practise Python.")
                     field.press("Enter")
@@ -60,8 +61,7 @@ def run():
                     audit=page.evaluate("""async () => {const r=await axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}});return r.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}))}""")
                     print(json.dumps({"viewport":label,"axe_violations":audit}))
                     assert not [v for v in audit if v["impact"] in ("critical","serious")],audit
-                field.fill("Forget my name.")
-                field.press("Enter")
+                page.get_by_role("button", name="Clear memory & transcript").click()
                 expect(page.locator("#memory")).to_contain_text("No facts recorded",timeout=180000)
                 expect(page.get_by_text("Your name is Alex.",exact=False)).to_have_count(0)
                 field.fill("<img src=x onerror=alert(1)>")
