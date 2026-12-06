@@ -34,3 +34,38 @@ Four diagnostic inputs were evaluated using pretrained SST-2 sentiment, zero-sho
 - [Regression test run](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47593678114)
 
 Run `python -m evaluation.dialogue_quality --backend qwen` or `--backend dialogpt` after installing the model dependencies. The full verbatim outputs are available in the workflow artifacts while retained by GitHub.
+
+## Iteration 3: selective classification and complete-response generation
+
+Verified on 6 December 2026, commit `f41600778967ad18ac6242ae294eef401e6983e8`.
+
+### External sentiment evaluation
+
+A seed-42 balanced sample of 90 observations (30 per class) from the TweetEval sentiment test split was evaluated with CardiffNLP Twitter-RoBERTa sentiment-latest. Acceptance required a top score of at least 0.55 and a margin of at least 0.10.
+
+- Overall accuracy including abstentions: 63/90 (70.0%).
+- Accepted predictions: 79/90 (87.8% coverage).
+- Selective accuracy: 63/79 (79.7%).
+- Macro F1 including abstentions as false negatives: 0.7465.
+- Incorrect accepted predictions: 16; abstentions: 11.
+
+| Actual / predicted | Negative | Neutral | Positive | Uncertain |
+| --- | ---: | ---: | ---: | ---: |
+| Negative | 21 | 5 | 0 | 4 |
+| Neutral | 2 | 20 | 5 | 3 |
+| Positive | 1 | 3 | 22 | 4 |
+
+The external dataset is not guaranteed independent of the pretrained model's training data. A balanced tweet sample does not represent all conversational inputs. Thresholds were not calibrated on an independent validation set.
+
+The four previous diagnostic examples now have appropriate positive, negative, neutral and neutral sentiment labels. Zero-shot intent abstained on all four; coverage is insufficient and needs labelled evaluation.
+
+### Generation and application
+
+Revised Qwen prompts and response completion handling produced 12/12 non-empty answers, no exact echoes, no visibly truncated answers, four of five context keyword matches and mean warm response time 1.511 seconds (warm-up 13.083 seconds). The changed-preference model-only answer incorrectly returned tea rather than coffee; the separate application memory regression tests pass. The direct-question example returned three suggestions when asked for two. These are diagnostic examples, not general accuracy estimates. Hardware and response lengths differ across runs.
+
+29 distinct regression tests passed under Python 3.10 and 3.12. Both baseline and Qwen-backed Chromium browser tests passed at 1440 x 900 and 390 x 844. The Qwen browser test explicitly asserted the real transformer response source and the presence of trained diagnostics, rather than relying on fallback responses.
+
+- [Regression workflow](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47594239140)
+- [Full evaluation workflow and genuine browser captures](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47594239149)
+
+The host and origin restrictions and security headers are local-demo safeguards, not production authentication. Cross-browser, full accessibility, model revision pinning, resource usage and broader intent/NER evaluation remain outstanding.
