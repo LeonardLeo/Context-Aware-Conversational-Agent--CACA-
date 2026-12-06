@@ -76,6 +76,8 @@ python -m evaluation.run
 
 Tests cover input validation, memory, session isolation, correction, expiry, fallback, and the HTTP interface. The smoke benchmark uses hand-authored examples; its match counts are not estimates of generalisation. The paired dialogue diagnostic compares context-enabled and context-free generation using the same twelve prompts. Run python -m evaluation.dialogue_quality --backend qwen (or dialogpt). Run python -m evaluation.trained_diagnostics to inspect pretrained signals. Independent labelled datasets and human response assessment remain outstanding.
 
+The measured comparison, browser checks and interpretation are documented in [Evaluation results](docs/evaluation.md).
+
 ## Limitations and privacy
 
 State is in memory, process-local and lost on restart. Sessions expire after one hour of inactivity and retain at most eight turns by default. Up to 128 sessions are held; the oldest may be evicted. A shared lock serialises inference, intentionally simplifying state safety for this demonstration. Do not expose this service publicly without authentication, rate limiting, transport security, moderation and a production storage design. Conversation IDs are bearer-like identifiers, not authentication. Avoid entering confidential information. No promise of clinical, factual or safety reliability is made.
