@@ -9,10 +9,7 @@ from sklearn.metrics import f1_score, accuracy_score, confusion_matrix
 from caca.dialogue_act import LABELS, N_FEATURES, vectorizer, DialogueActClassifier
 
 def extract(split):
-    column = next((c for c in ("utterance", "text", "sentence", "response") if c in split.column_names), None)
-    if column is None:
-        raise ValueError(f"No utterance column: {split.column_names}")
-    return [str(x) for x in split[column]], list(split["act_label_text"])
+    return [str(turns[-1]) for turns in split["dialog"]], list(split["act_label_text"])
 
 def metrics(gold, predicted):
     accepted = [i for i, p in enumerate(predicted) if p != "uncertain"]
