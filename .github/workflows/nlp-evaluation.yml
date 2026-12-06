@@ -1,0 +1,44 @@
+name: Supervised dialogue acts and entity evaluation
+on:
+  push:
+    branches: [refactor/context-aware-agent]
+    paths:
+      - 'caca/**'
+      - 'evaluation/**'
+      - '.github/workflows/nlp-evaluation.yml'
+permissions:
+  contents: read
+jobs:
+  dialogue-act:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e '.[evaluation]'
+      - run: python -m evaluation.train_dialogue_act | tee dialogue-act-results.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supervised-dialogue-act
+          path: |
+            qa-artifacts/dialogue-act.json
+            dialogue-act-results.json
+  ner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -e '.[model,evaluation]'
+      - run: python -m evaluation.ner_benchmark | tee ner-results.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ner-results
+          path: ner-results.json

@@ -67,6 +67,12 @@ flowchart TD
 
 POST /chat with JSON containing `message` (1–1000 characters) and an optional `conversation_id` UUID. Omit the identifier for a new session; reuse the returned ID to continue. Unknown or expired IDs return 404. DELETE /conversations/{conversation_id} clears that conversation. GET /health reports the configured backend, not model readiness.
 
+## Supervised dialogue acts
+
+An optional classifier uses DailyDialog's four communication-act labels (inform, question, directive, commissive), distinct from the rule-based memory policy. Install `.[evaluation]`, run `python -m evaluation.train_dialogue_act`, and set `CACA_DIALOGUE_ACT_MODEL=qa-artifacts/dialogue-act.json` and `CACA_DIAGNOSTICS=1` when starting the app. Without this artifact the zero-shot diagnostic remains available. Training, threshold selection and testing use the dataset's separate splits. The portable JSON contains numeric coefficients, not executable pickle data.
+
+Explicit corrections such as `Actually, I prefer coffee.` update memory. `Forget my name.` deletes that field and clears retained dialogue history; `Forget everything.` clears all facts and history. The browser transcript may remain visible until New chat.
+
 ## Evaluation
 
 ```sh

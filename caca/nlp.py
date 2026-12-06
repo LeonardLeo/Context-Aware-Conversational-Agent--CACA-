@@ -1,5 +1,6 @@
 """Explicit memory rules and optional trained NLP diagnostics."""
 import re
+import os
 from dataclasses import dataclass
 
 # Conservative extraction: only complete first-person statements, not arbitrary NER.
@@ -28,18 +29,25 @@ class Analysis:
     sentiment: str
     entities: dict[str, str]
     recall_field: str | None = None
+    forget_fields: tuple[str, ...] = ()
 
 
 def analyse(message: str) -> Analysis:
     text = message.casefold().strip()
     words = set(re.findall(r"[a-z]+", text))
     entities = {}
+    forget = re.fullmatch(r"(?:please )?forget (?:my )?(name|favou?rite colou?r|location|pet(?:'s|’s) name|preference|reading genre|everything)[.!]?", text)
+    if forget:
+        key = forget.group(1)
+        fields = tuple(PATTERNS) if key == "everything" else ({"name":"name","location":"location","preference":"preference","reading genre":"reading_genre"}.get(key) or ("pet_name" if key.startswith("pet") else "favourite_colour"),)
+        return Analysis("forget", "neutral", {}, forget_fields=fields)
     question = text.endswith("?") or text.startswith(("what ", "which ", "where ", "do you remember "))
     recall = next((key for key, pattern in QUERIES if question and re.search(pattern, text)), None)
     if not question:
         for sentence in re.split(r"[.!?;]", message):
             for key, pattern in PATTERNS.items():
-                match = re.fullmatch(pattern, sentence.strip(), re.I)
+                clause = re.sub(r"^(?:actually|correction|sorry),?\s+", "", sentence.strip(), flags=re.I)
+                match = re.fullmatch(pattern, clause, re.I)
                 if match:
                     entities[key] = match.group(1).strip()
     if recall:
@@ -83,21 +91,30 @@ class TrainedDiagnostics:
     """Pretrained sentiment, zero-shot intent and NER; never write NER spans to memory."""
     def __init__(self):
         self._pipelines = None
+        self._act = None
+        self._act_path = os.getenv("CACA_DIALOGUE_ACT_MODEL")
 
     def analyse(self, message: str) -> dict:
         if self._pipelines is None:
             from transformers import pipeline
             self._pipelines = (
                 pipeline("sentiment-analysis", model="cardiffnlp/twitter-roberta-base-sentiment-latest", device=-1),
-                pipeline("zero-shot-classification", model="typeform/distilbert-base-uncased-mnli", device=-1),
+                None if self._act_path else pipeline("zero-shot-classification", model="typeform/distilbert-base-uncased-mnli", device=-1),
                 pipeline("token-classification", model="dslim/bert-base-NER", aggregation_strategy="simple", device=-1),
             )
         sentiment, intent, ner = self._pipelines
-        sentiments = sentiment(message, truncation=True, top_k=None)
+        sentiments = sentiment(message, truncation=True, max_length=512, top_k=None)
         labels = ["greeting", "farewell", "question", "request", "complaint", "personal information", "other"]
-        i = intent(message, labels, hypothesis_template="The speaker is expressing a {}.")
+        if self._act_path and self._act is None:
+            from .dialogue_act import DialogueActClassifier
+            self._act = DialogueActClassifier(self._act_path)
+        if self._act is not None:
+            act = self._act.analyse(message)
+        else:
+            i = intent(message, labels, hypothesis_template="The speaker is expressing a {}.")
+            act = {**selective_label(i["labels"], i["scores"]), "source": "zero-shot-intent"}
         entities = [{"text": message[int(e["start"]):int(e["end"])], "label": e["entity_group"], "score": round(float(e["score"]), 3)}
                     for e in ner(message)]
         return {"sentiment": selective_label([s["label"] for s in sentiments], [s["score"] for s in sentiments], threshold=0.55, margin=0.10),
-                "intent": selective_label(i["labels"], i["scores"]),
+                "intent": act,
                 "named_entities": entities}

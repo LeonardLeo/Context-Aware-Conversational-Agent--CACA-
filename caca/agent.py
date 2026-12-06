@@ -62,7 +62,13 @@ class Agent:
             analysis = analyse(message)
             state.facts.update(analysis.entities)
             source = "dialogue-policy"
-            if analysis.intent == "recall":
+            if analysis.intent == "forget":
+                for key in analysis.forget_fields:
+                    state.facts.pop(key, None)
+                # Purge retained history as well, so deleted facts do not remain in model context.
+                state.history.clear()
+                response = "I have cleared those remembered facts and the retained conversation history."
+            elif analysis.intent == "recall":
                 field = analysis.recall_field
                 value = state.facts.get(field)
                 label = {"name": "name", "favourite_colour": "favourite colour", "location": "location", "pet_name": "pet’s name", "preference": "current preference", "reading_genre": "preferred reading genre"}[field]
@@ -77,7 +83,8 @@ class Agent:
             else:
                 source = self.generator.name
                 try:
-                    response = self.generator.respond(list(state.history), message).strip()
+                    respond_with_memory = getattr(self.generator, "respond_with_memory", None)
+                    response = (respond_with_memory(list(state.history), message, dict(state.facts)) if respond_with_memory else self.generator.respond(list(state.history), message)).strip()
                     if not response or response.casefold().strip(" .!?") == message.casefold().strip(" .!?"):
                         raise ValueError("Empty generation")
                 except Exception:
