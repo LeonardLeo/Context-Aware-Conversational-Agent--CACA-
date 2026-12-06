@@ -1,6 +1,7 @@
 """Explicit memory rules and optional trained NLP diagnostics."""
 import re
 import os
+import math
 from dataclasses import dataclass
 from .model_config import revision_kwargs
 
@@ -85,7 +86,7 @@ def analyse(message: str) -> Analysis:
 
 def selective_label(labels: list[str], scores: list[float], *, threshold: float = 0.65, margin: float = 0.15) -> dict:
     """Abstain on weak or ambiguous scores; these are not calibrated probabilities."""
-    if not labels or len(labels) != len(scores):
+    if not labels or len(labels) != len(scores) or len(set(labels)) != len(labels) or any(not math.isfinite(s) or not 0 <= s <= 1 for s in scores) or not (0 <= threshold <= 1 and 0 <= margin <= 1):
         raise ValueError("Invalid label scores")
     ranked = sorted(zip(labels, scores), key=lambda item: item[1], reverse=True)
     label, score = ranked[0]
@@ -123,6 +124,6 @@ class TrainedDiagnostics:
             act = {**selective_label(i["labels"], i["scores"]), "source": "zero-shot-intent"}
         entities = [{"text": message[int(e["start"]):int(e["end"])], "label": e["entity_group"], "score": round(float(e["score"]), 3)}
                     for e in ner(message) if e["entity_group"] != "PER" or float(e["score"]) >= float(os.getenv("CACA_NER_PERSON_THRESHOLD", "0"))]
-        return {"sentiment": selective_label([s["label"] for s in sentiments], [s["score"] for s in sentiments], threshold=0.55, margin=0.10),
+        return {"sentiment": selective_label([s["label"] for s in sentiments], [s["score"] for s in sentiments], threshold=float(os.getenv("CACA_SENTIMENT_THRESHOLD", "0.55")), margin=float(os.getenv("CACA_SENTIMENT_MARGIN", "0.10"))),
                 "intent": act,
                 "named_entities": entities}
