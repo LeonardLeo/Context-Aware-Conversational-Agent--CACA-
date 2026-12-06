@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 from uuid import UUID
+from threading import BoundedSemaphore
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -39,16 +40,20 @@ class ChatResponse(BaseModel):
     latency_ms: float
     diagnostics: dict | None
     diagnostics_status: str
+    timings_ms: dict[str, float]
 
 
-def create_app(agent: Agent | None = None) -> FastAPI:
+def create_app(agent: Agent | None = None, *, max_inflight: int = 2) -> FastAPI:
+    if max_inflight < 1:
+        raise ValueError("max_inflight must be positive")
+    admission = BoundedSemaphore(max_inflight)
     if agent is None:
         mode = os.getenv("CACA_BACKEND", "baseline")
         backends = {"baseline": BaselineGenerator, "dialogpt": DialoGPTGenerator, "qwen": InstructionGenerator}
         if mode not in backends:
             raise ValueError("CACA_BACKEND must be baseline, dialogpt or qwen")
         agent = Agent(backends[mode](), diagnostics=TrainedDiagnostics() if os.getenv("CACA_DIAGNOSTICS") == "1" else None)
-    app = FastAPI(title="Context-Aware Conversational Agent", version="0.4.0")
+    app = FastAPI(title="Context-Aware Conversational Agent", version="0.5.0")
     app.state.agent = agent
     app.add_middleware(NoCacheMiddleware)
     app.add_middleware(BodyLimitMiddleware)
@@ -82,17 +87,25 @@ def create_app(agent: Agent | None = None) -> FastAPI:
 
     @app.post("/chat", response_model=ChatResponse)
     def chat(request: ChatRequest):
+        if not admission.acquire(blocking=False):
+            raise HTTPException(429, "The local model is busy; please retry", headers={"Retry-After":"2"})
         try:
             return agent.chat(request.message, str(request.conversation_id) if request.conversation_id else None)
         except UnknownConversation:
             raise HTTPException(404, "Conversation expired or unknown; start a new chat") from None
+        finally:
+            admission.release()
 
     @app.delete("/conversations/{conversation_id}", status_code=204)
     def reset(conversation_id: UUID):
+        if not admission.acquire(blocking=False):
+            raise HTTPException(429, "The local model is busy; please retry", headers={"Retry-After":"2"})
         try:
             agent.reset(str(conversation_id))
         except UnknownConversation:
             raise HTTPException(404, "Conversation expired or unknown") from None
+        finally:
+            admission.release()
 
     return app
 

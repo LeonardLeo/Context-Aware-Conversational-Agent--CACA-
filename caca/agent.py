@@ -59,6 +59,7 @@ class Agent:
             if conversation_id not in self.sessions:
                 raise UnknownConversation(conversation_id)
             state = self.sessions[conversation_id]
+            policy_started = time.perf_counter()
             analysis = analyse(message)
             state.facts.update(analysis.entities)
             source = "dialogue-policy"
@@ -93,15 +94,19 @@ class Agent:
                     source = "rule-based-fallback"
             if analysis.sentiment == "negative" and analysis.intent not in {"remember", "recall"}:
                 response = "I'm sorry you're having a difficult time. " + response
+            policy_finished = time.perf_counter()
             diagnostics = None
             diagnostics_status = "disabled"
-            if self.diagnostics is not None:
+            if analysis.intent == "forget":
+                diagnostics_status = "skipped"
+            elif self.diagnostics is not None:
                 try:
                     diagnostics = self.diagnostics.analyse(message)
                     diagnostics_status = "available"
                 except Exception:
                     logger.warning("Trained diagnostics unavailable")
                     diagnostics_status = "unavailable"
+            diagnostics_finished = time.perf_counter()
             state.history.extend([message, response])
             del state.history[:-2 * self.max_turns]
             state.touched = time.monotonic()
@@ -111,4 +116,5 @@ class Agent:
                     "entities": analysis.entities, "response_source": source,
                     "memory": dict(state.facts), "retained_turns": len(state.history) // 2,
                     "latency_ms": round((time.perf_counter() - started) * 1000, 1),
-                    "diagnostics": diagnostics, "diagnostics_status": diagnostics_status}
+                    "diagnostics": diagnostics, "diagnostics_status": diagnostics_status,
+                    "timings_ms": {"queue_and_state": round((policy_started-started)*1000,1), "policy_and_generation": round((policy_finished-policy_started)*1000,1), "diagnostics": round((diagnostics_finished-policy_finished)*1000,1)}}
