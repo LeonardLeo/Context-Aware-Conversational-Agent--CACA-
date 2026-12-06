@@ -69,3 +69,43 @@ Revised Qwen prompts and response completion handling produced 12/12 non-empty a
 - [Full evaluation workflow and genuine browser captures](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47594239149)
 
 The host and origin restrictions and security headers are local-demo safeguards, not production authentication. Cross-browser, full accessibility, model revision pinning, resource usage and broader intent/NER evaluation remain outstanding.
+
+
+## Iteration 4: supervised dialogue acts, entity evaluation and editable context
+
+The initial supervised classifier and external NER benchmark completed on 6 December 2026 at commit `01488bda5ef47af05b5d80ee83fab4614e39b087`. DailyDialog uses the final utterance in each dialogue prefix, with the original train (87,170), validation (8,069) and test (7,740) splits. The initial logistic regression model was unweighted and used hashed unigram/bigram features.
+
+| Metric | Unfiltered | Selective (validation threshold 0.60, margin 0.20) |
+| --- | ---: | ---: |
+| Accuracy including abstentions | 0.7539 | 0.6213 |
+| Macro F1 | 0.6493 | 0.5752 |
+| Coverage | 1.0000 | 0.7486 |
+| Accuracy among accepted predictions | 0.7539 | 0.8300 |
+
+Confusion counts (selective):
+
+| Actual / predicted | Commissive | Directive | Inform | Question | Uncertain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Commissive | 97 | 28 | 291 | 12 | 290 |
+| Directive | 6 | 453 | 209 | 81 | 529 |
+| Inform | 29 | 47 | 2639 | 67 | 752 |
+| Question | 1 | 46 | 168 | 1620 | 375 |
+
+The classifier is an optional diagnostic, not the application memory policy. It predicts four dialogue acts rather than the earlier zero-shot intent taxonomy; these are not directly comparable benchmarks. Minority-class recall, especially commissive, is weak. A subsequent experiment compares unweighted and balanced logistic regression using validation macro F1, and selects abstention thresholds on validation only.
+
+External NER: 100 English MultiNERD test records sampled from the first 600 eligible records (seed 42). Exact spans and types for PER, LOC and ORG only were scored. The source data is research-only CC BY-NC-SA 4.0 and no source text is redistributed. Results are not a representative full test-set estimate; annotations may be noisy.
+
+| Type | TP | FP | FN | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PER | 17 | 19 | 8 | 0.4722 | 0.6800 | 0.5574 |
+| LOC | 51 | 6 | 4 | 0.8947 | 0.9273 | 0.9107 |
+| ORG | 24 | 6 | 2 | 0.8000 | 0.9231 | 0.8571 |
+| Micro | 92 | 31 | 14 | 0.7480 | 0.8679 | 0.8035 |
+
+33 regression tests passed on Python 3.10 and 3.12. Both baseline and Qwen Chromium browser checks passed. Raw Qwen diagnostics still failed the updated-preference example (4/5 keyword matches); explicit application memory handles the tested correction independently. Memory deletion clears backend history, not the visible browser transcript. The optional supervised model was evaluated through portable inference; the prior full-model browser run used the zero-shot diagnostic, not this artifact.
+
+- [Supervised classifier and NER evaluation](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47595236375)
+- [Full application evaluation](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47595236372)
+- [Regression checks](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47595236322)
+
+Datasets: [DailyDialog mirror](https://huggingface.co/datasets/DeepPavlov/daily_dialog), [MultiNERD](https://huggingface.co/datasets/Babelscape/multinerd). These external datasets have different domains from live assistant use. The model-selection and threshold experiment is not a new independent test set; future validation should use a fresh corpus.

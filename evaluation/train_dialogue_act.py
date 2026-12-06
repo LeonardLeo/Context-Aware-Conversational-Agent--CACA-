@@ -32,23 +32,39 @@ def main():
     val_x,val_y=extract(ds["validation"])
     test_x,test_y=extract(ds["test"])
     v=vectorizer()
-    clf=LogisticRegression(max_iter=400,random_state=42)
-    clf.fit(v.transform(train_x),train_y)
-    assert tuple(clf.classes_) == LABELS
-    scores=clf.predict_proba(v.transform(val_x))
+    train_matrix=v.transform(train_x)
+    val_matrix=v.transform(val_x)
+    models={}
+    validation={}
+    for name,weight in (("unweighted",None),("balanced","balanced")):
+        candidate=LogisticRegression(max_iter=400,random_state=42,class_weight=weight)
+        candidate.fit(train_matrix,train_y)
+        assert tuple(candidate.classes_) == LABELS
+        models[name]=candidate
+        validation[name]=metrics(val_y,predict(candidate.predict_proba(val_matrix),0,0))
+    chosen=max(models,key=lambda name:validation[name]["macro_f1"])
+    clf=models[chosen]
+    scores=clf.predict_proba(val_matrix)
     candidates=[]
-    for threshold in (.4,.5,.6,.7,.8):
+    # Prioritise minority-class performance, not accuracy on accepted items alone.
+    for threshold in (0,.35,.4,.5,.6,.7,.8):
         for margin in (0,.1,.2):
             m=metrics(val_y,predict(scores,threshold,margin))
             if m["coverage"]>=.70:
-                candidates.append((m["selective_accuracy"],m["macro_f1"],threshold,margin))
-    _,_,threshold,margin=max(candidates) if candidates else (0,0,0,0)
+                candidates.append((m["macro_f1"],m["selective_accuracy"],threshold,margin))
+    _,_,threshold,margin=max(candidates)
     path=Path(args.output);path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(json.dumps({"classes":list(LABELS),"n_features":N_FEATURES,"weights":clf.coef_.tolist(),"bias":clf.intercept_.tolist(),"threshold":threshold,"margin":margin}),encoding="utf-8")
     portable=DialogueActClassifier(str(path))
     test_scores=portable.probabilities(test_x)
     assert np.allclose(test_scores,clf.predict_proba(v.transform(test_x)),atol=1e-8)
     predicted=predict(test_scores,threshold,margin)
-    print(json.dumps({"dataset":"DeepPavlov/daily_dialog","train_n":len(train_y),"validation_n":len(val_y),"test_n":len(test_y),"threshold":threshold,"margin":margin,"unfiltered":metrics(test_y,predict(test_scores,0,0)),"selective":metrics(test_y,predicted),"labels":[*LABELS,"uncertain"],"confusion":confusion_matrix(test_y,predicted,labels=[*LABELS,"uncertain"]).tolist()},indent=2))
+    # The model used for live diagnostics must agree with exported inference.
+    for utterance in ("What time does the train leave?", "Please open the window.", "I will call tomorrow."):
+        result=portable.analyse(utterance)
+        expected=predict(portable.probabilities([utterance]),threshold,margin)[0]
+        assert result["label"]==expected
+        assert result["source"]=="supervised-dialogue-act"
+    print(json.dumps({"dataset":"DeepPavlov/daily_dialog","train_n":len(train_y),"validation_n":len(val_y),"test_n":len(test_y),"selected_model":chosen,"validation_candidates":validation,"threshold":threshold,"margin":margin,"unfiltered":metrics(test_y,predict(test_scores,0,0)),"selective":metrics(test_y,predicted),"labels":[*LABELS,"uncertain"],"confusion":confusion_matrix(test_y,predicted,labels=[*LABELS,"uncertain"]).tolist()},indent=2))
 if __name__=="__main__":
     main()
