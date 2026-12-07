@@ -28,7 +28,7 @@ The Conversation Lab is the browser interface for CACA. On one side is the conve
 
 **Session memory.** This shows the facts the application has explicitly recorded about you during the current conversation. You can correct these facts, ask the application to recall them or clear them.
 
-[View the original desktop and mobile screenshots](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593109/artifacts/15965462566). These were captured while the application was running in Chromium. GitHub may require you to sign in, and workflow artifacts are subject to retention limits.
+[View the desktop and mobile screenshots](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593109/artifacts/15965462566). These were captured while the application was running in Chromium. GitHub may require you to sign in, and workflow artifacts are subject to retention limits.
 
 ### A simple conversation to try
 
@@ -65,7 +65,7 @@ Forgetting a fact also clears the retained conversation history and the visible 
 
 ### 3. Generating a response
 
-CACA originally used DialoGPT for dialogue generation. It is still available in the project because it provides a useful comparison with newer models.
+CACA includes DialoGPT as a dialogue-generation baseline for comparison with other models.
 
 Some of its early responses were particularly revealing. When given the statement "I enjoy reading science fiction", the model repeated the entire sentence. In another experiment, it could not retrieve the name of a dog that had been mentioned earlier in the conversation.
 
