@@ -1,0 +1,32 @@
+name: Browser interface review
+on:
+  push:
+    branches: ['portfolio/interface-evidence']
+  pull_request:
+    paths: ['caca/web/**','caca/api.py','evaluation/browser_quality.py','.github/workflows/browser-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e '.[dev]' playwright==1.51.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m evaluation.browser_quality
+      - run: |
+          python - <<'PY'
+          import base64
+          from pathlib import Path
+          for p in Path('qa-artifacts').glob('*.png'):
+              data=base64.b64encode(p.read_bytes()).decode()
+              for i in range(0,len(data),6000): print(f'CAPTURE {p.stem} {i} {data[i:i+6000]}')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: current-browser-review
+          path: qa-artifacts/*.png

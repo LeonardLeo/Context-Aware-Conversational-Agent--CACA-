@@ -43,6 +43,8 @@ def run():
                 field.fill("What is my name?")
                 page.get_by_role("button", name="Send", exact=True).click()
                 expect(page.get_by_text("Your name is Alex.", exact=False)).to_be_visible()
+                if label == "mobile":
+                    page.locator(".inspector-disclosure summary").click()
                 expect(page.locator("#memory")).to_contain_text("Alex")
                 expect(page.locator("#intent")).to_have_text("recall")
                 expect(page.locator("#turns")).to_have_text("2")
@@ -56,11 +58,25 @@ def run():
                 if os.getenv("CACA_DIALOGUE_ACT_MODEL"):
                     expect(page.locator("#diagnostics")).to_contain_text("supervised-dialogue-act", timeout=180000)
                 page.screenshot(path=str(OUT / f"{label}-conversation.png"), full_page=True)
+                if label == "mobile":
+                    page.locator(".inspector-disclosure summary").click()
+                    page.screenshot(path=str(OUT / "mobile-chat.png"), full_page=True)
+                    page.locator(".inspector-disclosure summary").click()
                 if os.getenv("QA_AXE_PATH"):
                     page.add_script_tag(path=os.environ["QA_AXE_PATH"])
                     audit=page.evaluate("""async () => {const r=await axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21aa"]}});return r.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>n.target)}))}""")
                     print(json.dumps({"viewport":label,"axe_violations":audit}))
                     assert not [v for v in audit if v["impact"] in ("critical","serious")],audit
+                page.get_by_role("button", name="Correct name").click()
+                expect(field).to_have_value("My name is ")
+                field.fill("My name is Jordan.")
+                field.press("Enter")
+                expect(page.locator("#memory")).to_contain_text("Jordan")
+                page.get_by_role("button", name="Forget name").click()
+                expect(page.locator("#memory")).to_contain_text("No facts recorded")
+                field.fill("My name is Alex.")
+                field.press("Enter")
+                expect(page.locator("#memory")).to_contain_text("Alex")
                 page.get_by_role("button", name="Clear memory & transcript").click()
                 expect(page.locator("#memory")).to_contain_text("No facts recorded",timeout=180000)
                 expect(page.get_by_text("Your name is Alex.",exact=False)).to_have_count(0)
