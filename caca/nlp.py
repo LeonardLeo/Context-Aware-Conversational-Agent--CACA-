@@ -93,7 +93,8 @@ def selective_label(labels: list[str], scores: list[float], *, threshold: float 
     gap = score - ranked[1][1] if len(ranked) > 1 else score
     accepted = score >= threshold and gap >= margin
     return {"label": label.lower() if accepted else "uncertain", "candidate": label.lower(),
-            "score": round(float(score), 3), "margin": round(float(gap), 3), "accepted": accepted}
+            "score": round(float(score), 3), "margin": round(float(gap), 3), "accepted": accepted,
+            "scores": [{"label": str(name).lower(), "score": round(float(value), 3)} for name, value in ranked]}
 
 
 class TrainedDiagnostics:

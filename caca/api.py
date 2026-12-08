@@ -92,7 +92,8 @@ def create_app(agent: Agent | None = None, *, max_inflight: int = 2) -> FastAPI:
     @app.get("/health")
     def health():
         return {"status": "ok", "configured_backend": agent.generator.name,
-                "model_id": getattr(agent.generator, "model_id", None),\n                "diagnostics_enabled": agent.diagnostics is not None}
+                "model_id": getattr(agent.generator, "model_id", None),
+                "diagnostics_enabled": agent.diagnostics is not None}
 
     @app.post("/chat", response_model=ChatResponse)
     def chat(request: ChatRequest):
