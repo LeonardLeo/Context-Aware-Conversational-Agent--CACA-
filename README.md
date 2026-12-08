@@ -10,7 +10,9 @@ There is a browser interface where you can talk to the agent and see what happen
 
 ![Conversation Lab: memory recall and response trace in the local application](docs/screenshots/desktop-conversation.png)
 
-[Mobile conversation](docs/screenshots/mobile-chat.png) · [Mobile inspector](docs/screenshots/mobile-conversation.png)
+### Mobile conversation and inspector
+
+<img src="docs/screenshots/mobile-chat.png" alt="Conversation controls on mobile" width="310"> <img src="docs/screenshots/mobile-conversation.png" alt="Expanded mobile response trace and memory inspector" width="310">
 
 The captures show the rule-based backend. Optional trained NLP models add language scores and recognised entities to the inspector.
 
