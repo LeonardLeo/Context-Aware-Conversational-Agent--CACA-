@@ -8,6 +8,12 @@ There is a browser interface where you can talk to the agent and see what happen
 
 [Run the application](#running-the-application) | [Explore the results](#what-the-experiments-showed) | [Detailed evaluation](docs/evaluation.md)
 
+![Conversation Lab: memory recall and response trace in the local application](docs/screenshots/desktop-conversation.png)
+
+[Mobile conversation](docs/screenshots/mobile-chat.png) · [Mobile inspector](docs/screenshots/mobile-conversation.png)
+
+The captures show the rule-based backend. Optional trained NLP models add language scores and recognised entities to the inspector.
+
 ## What is the project trying to solve?
 
 A chatbot can produce a perfectly grammatical response without understanding the question it was asked. It might repeat a statement, confuse something the user said with something it said itself, or refer to information that the user has since corrected.
@@ -28,7 +34,9 @@ The Conversation Lab is the browser interface for CACA. On one side is the conve
 
 **Session memory.** This shows the facts the application has explicitly recorded about you during the current conversation. You can correct these facts, ask the application to recall them or clear them.
 
-[View the desktop and mobile screenshots](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/47597593109/artifacts/15965462566). These were captured while the application was running in Chromium. GitHub may require you to sign in, and workflow artifacts are subject to retention limits.
+The composer supports multiline messages (Shift+Enter inserts a line break), and the inspector can be collapsed on smaller screens. Memory entries have correction and forgetting controls; forgetting also clears the visible transcript. The response trace displays individual processing times and available model scores. The model and diagnostic configuration is shown in the inspector.
+
+[Fresh browser verification](https://github.com/LeonardLeo/Context-Aware-Conversational-Agent--CACA-/actions/runs/48044858098).
 
 ### A simple conversation to try
 
